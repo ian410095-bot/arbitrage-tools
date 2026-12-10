@@ -9,7 +9,15 @@
   body{font-family:'Helvetica Neue',Arial,'PingFang TC','Microsoft JhengHei',sans-serif;background:#f5f4f0;color:#1a1a1a;min-height:100vh;padding:2rem 1rem}
   .container{max-width:960px;margin:0 auto}
   h1{font-size:24px;font-weight:600;margin-bottom:4px;color:#1a1a1a}
-  .subtitle{font-size:13px;color:#888;margin-bottom:28px}
+  .subtitle{font-size:13px;color:#888;margin-bottom:10px}
+  .live{font-size:12px;color:#aaa;margin-bottom:24px;display:flex;align-items:center;gap:6px;min-height:18px}
+  .live .dot{width:7px;height:7px;border-radius:50%;background:#d6d1c2}
+  .live.on .dot{background:#7a9a4a}
+  .live.stale .dot{background:#c99a3a}
+  .live.on{color:#6b7a58}
+  .live.stale{color:#8a6118}
+  .live a{color:#8a7f5c;text-decoration:none;border-bottom:1px dotted #c9c3b0;cursor:pointer;margin-left:4px}
+  .input-group input.auto{color:#4a6b28}
 
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
 
@@ -61,6 +69,7 @@
 <div class="container">
   <h1>套利指標儀表板</h1>
   <p class="subtitle">Arbitrage Indicator Dashboard</p>
+  <p class="live" id="live"><span class="dot"></span><span id="live_text">手動輸入模式</span></p>
 
   <div class="grid">
 
@@ -306,6 +315,76 @@ function updateStockPair(){
 
 spA.addEventListener('input', updateStockPair);
 spB.addEventListener('input', updateStockPair);
+
+// ── 即時報價（由本機 MT5 推送到 /api/quotes）──
+// 欄位 → 報價代號；使用者手動改過的欄位不會被覆蓋，按「恢復即時」才會重新帶入
+const LIVE_FIELDS = [
+  { id:'gs_xau',   key:'XAU', digits:2, update:updateRatio },
+  { id:'gs_xag',   key:'XAG', digits:3, update:updateRatio },
+  { id:'cs_crude', key:'WTI', digits:2, update:updateCrack },
+];
+const STALE_SEC = 300;
+const liveEl = document.getElementById('live');
+const liveText = document.getElementById('live_text');
+let liveQuotes = null;
+
+LIVE_FIELDS.forEach(f => {
+  document.getElementById(f.id).addEventListener('input', e => {
+    e.target.dataset.manual = '1';
+    e.target.classList.remove('auto');
+    renderLiveStatus();
+  });
+});
+
+function applyQuotes(){
+  if(!liveQuotes) return;
+  const touched = new Set();
+  LIVE_FIELDS.forEach(f => {
+    const q = liveQuotes[f.key];
+    const el = document.getElementById(f.id);
+    if(!q || el.dataset.manual) return;
+    el.value = q.mid.toFixed(f.digits);
+    el.classList.add('auto');
+    touched.add(f.update);
+  });
+  touched.forEach(fn => fn());
+}
+
+function renderLiveStatus(){
+  if(!liveQuotes || !Object.keys(liveQuotes).length){
+    liveEl.className = 'live';
+    liveText.textContent = '手動輸入模式';
+    return;
+  }
+  const newest = Math.max(...Object.values(liveQuotes).map(q => q.ts));
+  const age = Date.now()/1000 - newest;
+  const t = new Date(newest*1000).toLocaleTimeString('zh-TW', {hour12:false});
+  const anyManual = LIVE_FIELDS.some(f => document.getElementById(f.id).dataset.manual);
+  liveEl.className = 'live ' + (age > STALE_SEC ? 'stale' : 'on');
+  liveText.innerHTML = (age > STALE_SEC ? `報價未更新（最後 ${t}）` : `MT5 即時報價 · ${t}`)
+    + (anyManual ? '<a id="live_reset">恢復即時</a>' : '');
+  const reset = document.getElementById('live_reset');
+  if(reset) reset.onclick = () => {
+    LIVE_FIELDS.forEach(f => delete document.getElementById(f.id).dataset.manual);
+    applyQuotes();
+    renderLiveStatus();
+  };
+}
+
+async function fetchQuotes(){
+  try{
+    const r = await fetch('/api/quotes', {cache:'no-store'});
+    if(!r.ok) throw new Error(r.status);
+    liveQuotes = (await r.json()).quotes;
+    applyQuotes();
+  }catch(e){
+    // 沒有後端（本機直接開檔、或尚未設定）→ 維持手動輸入
+  }
+  renderLiveStatus();
+}
+
+fetchQuotes();
+setInterval(fetchQuotes, 30000);
 </script>
 </body>
 </html>

@@ -322,6 +322,8 @@ const LIVE_FIELDS = [
   { id:'gs_xau',   key:'XAU', digits:2, update:updateRatio },
   { id:'gs_xag',   key:'XAG', digits:3, update:updateRatio },
   { id:'cs_crude', key:'WTI', digits:2, update:updateCrack },
+  { id:'cs_gas',     key:'RBOB', digits:4, update:updateCrack },  // CME RBOB（Yahoo，延遲約 10 分鐘）
+  { id:'cs_distill', key:'ULSD', digits:4, update:updateCrack },  // CME ULSD（Yahoo，延遲約 10 分鐘）
 ];
 const STALE_SEC = 300;
 const liveEl = document.getElementById('live');

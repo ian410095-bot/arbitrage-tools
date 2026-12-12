@@ -392,6 +392,7 @@ function setSystem(s){
   document.getElementById('crude_min_label').textContent  = d.name+' 最小手數';
   document.getElementById('crude_price_label').textContent = d.name+' 價格';
   calc();
+  if(window.live) ['crude_price','gas_price','distill_price'].forEach(id => live.reset(id));  // 切換體系後重新帶入即時報價
 }
 
 function setRatio(key){
@@ -578,6 +579,19 @@ function calc(){
 
 calc();
 setRatio('321');
+</script>
+<script src="live.js"></script>
+<script>
+// 原油依 WTI / Brent 帶入 MT5 報價；汽油、蒸餾油帶入 CME RBOB / ULSD 期貨（Yahoo，延遲約 10 分鐘）
+var live = LiveQuotes.init({
+  after: document.getElementById('page_subtitle'),
+  fields: [
+    { id:'crude_price',   key:() => system === 'brent' ? 'BRENT' : 'WTI', digits:2 },
+    { id:'gas_price',     key:'RBOB', digits:4 },
+    { id:'distill_price', key:'ULSD', digits:4 },
+  ],
+  onApply: calc,
+});
 </script>
 </body>
 </html>

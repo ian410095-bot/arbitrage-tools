@@ -18,6 +18,7 @@
   .live.stale{color:#8a6118}
   .live a{color:#8a7f5c;text-decoration:none;border-bottom:1px dotted #c9c3b0;cursor:pointer;margin-left:4px}
   .input-group input.auto{color:#4a6b28}
+  .sp-val{font-size:15px;font-weight:600;color:#1a1a1a;padding:4px 0}
 
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
 
@@ -142,23 +143,18 @@
           <div class="card-title">股票配對交易</div>
           <div class="card-subtitle">STOCK PAIR TRADING</div>
         </div>
-        <div class="status-badge na" id="sp_status">待輸入</div>
+        <div class="status-badge na" id="sp_status">載入中</div>
       </div>
 
       <div class="metric-main">
-        <div class="label">目前比值 (A/B)</div>
+        <div class="label" id="sp_label">目前比值 (A/B)</div>
         <div class="value na" id="sp_ratio">—</div>
       </div>
 
-      <div class="input-row" onclick="event.stopPropagation()">
-        <div class="input-group">
-          <label>國巨 2327</label>
-          <input type="number" id="sp_a" placeholder="339.5" step="0.1">
-        </div>
-        <div class="input-group">
-          <label>華新科 2492</label>
-          <input type="number" id="sp_b" placeholder="210" step="0.1">
-        </div>
+      <div class="input-row sp-stats">
+        <div class="input-group"><label>一年平均</label><div class="sp-val" id="sp_mean">—</div></div>
+        <div class="input-group"><label>Z 值</label><div class="sp-val" id="sp_z">—</div></div>
+        <div class="input-group"><label>百分位</label><div class="sp-val" id="sp_pct">—</div></div>
       </div>
 
       <div class="card-footer">
@@ -283,38 +279,30 @@ csCrude.addEventListener('input', updateCrack);
 csGas.addEventListener('input', updateCrack);
 csDistill.addEventListener('input', updateCrack);
 
-// Stock pair ratio live calc
-const spA = document.getElementById('sp_a');
-const spB = document.getElementById('sp_b');
-const spRatioEl = document.getElementById('sp_ratio');
-const spStatusEl = document.getElementById('sp_status');
-
-function updateStockPair(){
-  const a = parseFloat(spA.value);
-  const b = parseFloat(spB.value);
-  if(!a || !b){
-    spRatioEl.textContent = '—';
-    spRatioEl.classList.add('na');
-    spStatusEl.textContent = '待輸入';
+// Stock pair — 讀配對頁最後選的組合，顯示一年統計；燈號依 Z 值（|Z|<1 正常、<2 偏離、≥2 極端）
+async function updateStockPair(){
+  const spStatusEl = document.getElementById('sp_status');
+  const p = PairStats.savedPair();
+  try{
+    const r = await PairStats.loadPair(p.a, p.b);
+    const nm = L => L ? L.name : '?';
+    document.getElementById('sp_label').textContent = `${nm(r.a)} / ${nm(r.b)}（${p.a} / ${p.b}）`;
+    const s = r.stats;
+    if(!s) throw new Error('no data');
+    const ratioEl = document.getElementById('sp_ratio');
+    ratioEl.textContent = s.current.toFixed(3);
+    ratioEl.classList.remove('na');
+    document.getElementById('sp_mean').textContent = s.mean.toFixed(3);
+    document.getElementById('sp_z').textContent = (s.z >= 0 ? '+' : '') + s.z.toFixed(2);
+    document.getElementById('sp_pct').textContent = s.pct.toFixed(0) + '%';
+    const st = PairStats.zStatus(s.z);
+    spStatusEl.textContent = st.text;
+    spStatusEl.className = 'status-badge ' + st.cls;
+  }catch(e){
+    spStatusEl.textContent = '無資料';
     spStatusEl.className = 'status-badge na';
-    return;
   }
-  const ratio = a / b;
-  spRatioEl.textContent = ratio.toFixed(3);
-  spRatioEl.classList.remove('na');
-
-  // Rough status thresholds for 國巨/華新科 ratio
-  // Fair range 1.8~2.1 per research; <1.5 or >2.4 = extreme
-  let cls, text;
-  if(ratio < 1.5 || ratio > 2.4){ cls='extreme'; text='極端'; }
-  else if(ratio < 1.8 || ratio > 2.1){ cls='deviated'; text='偏離'; }
-  else { cls='normal'; text='正常'; }
-  spStatusEl.textContent = text;
-  spStatusEl.className = 'status-badge '+cls;
 }
-
-spA.addEventListener('input', updateStockPair);
-spB.addEventListener('input', updateStockPair);
 
 // ── 即時報價（由本機 MT5 推送到 /api/quotes）──
 // 欄位 → 報價代號；使用者手動改過的欄位不會被覆蓋，按「恢復即時」才會重新帶入
@@ -388,5 +376,7 @@ async function fetchQuotes(){
 fetchQuotes();
 setInterval(fetchQuotes, 30000);
 </script>
+<script src="pairstats.js"></script>
+<script>updateStockPair();</script>
 </body>
 </html>

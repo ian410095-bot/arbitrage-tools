@@ -1,0 +1,196 @@
+// pairstats.js — 股票配對共用：代碼清單、歷史收盤、除權息調整、一年統計、走勢圖
+//
+// PairStats.loadStocks()            → Map(code → {name, market})
+// PairStats.loadPair(a, b)          → { a:{code,name,market,close,date}, b:{...}, stats } 或丟出錯誤
+// PairStats.zStatus(z)              → { cls:'normal'|'deviated'|'extreme', text }
+// PairStats.drawChart(el, stats)    → 在 el 裡畫比值走勢（平均線、±1σ / ±2σ 區帶、滑鼠十字線）
+// PairStats.savedPair() / savePair(a, b) → 首頁與配對頁共用目前選的配對
+(function(){
+  const WINDOW_DAYS = 365;
+  const FULL_YEAR_DAYS = 200;   // 少於這個樣本數就標示「資料累積中」
+  const JUMP = 1.5;             // 沒有事件紀錄卻單日跳動超過 ±50%（遠超漲跌幅 10%）→ 視為面額變更等公司行動
+
+  let stocksPromise = null;
+  function loadStocks(){
+    if(!stocksPromise){
+      stocksPromise = fetch('/api/stocks').then(r => {
+        if(!r.ok) throw new Error('stocks ' + r.status);
+        return r.json();
+      }).then(j => new Map(j.stocks.map(([c, n, m]) => [c, { name:n, market:m }])))
+        .catch(e => { stocksPromise = null; throw e; });
+    }
+    return stocksPromise;
+  }
+
+  // 未調整收盤 + 事件 → 由新到舊累乘調整係數，得到「以最新價格為基準」的調整後收盤
+  function adjusted(stock){
+    const pts = [];
+    for(const [ym, days] of Object.entries(stock.months))
+      for(const [dd, close] of Object.entries(days)) pts.push([ym + '-' + dd, close]);
+    pts.sort((x, y) => x[0] < y[0] ? -1 : 1);
+    const events = stock.events || [];
+    const out = new Array(pts.length);
+    let F = 1;
+    for(let i = pts.length - 1; i >= 0; i--){
+      out[i] = { date: pts[i][0], raw: pts[i][1], adj: pts[i][1] * F };
+      if(i === 0) break;
+      // 這一天（含前一個交易日之後到這天之間）的事件，影響更早的價格
+      const prevDate = pts[i-1][0], date = pts[i][0];
+      let f = 1, found = false;
+      for(const [d, factor] of events) if(d > prevDate && d <= date){ f *= factor; found = true; }
+      if(!found){
+        const jump = pts[i][1] / pts[i-1][1];
+        if(jump > JUMP || jump < 1 / JUMP) f = jump;
+      }
+      F *= f;
+    }
+    return out;
+  }
+
+  function compute(adjA, adjB){
+    const mapB = new Map(adjB.map(p => [p.date, p]));
+    const joined = adjA.filter(p => mapB.has(p.date)).map(p => ({ date:p.date, ratio: p.adj / mapB.get(p.date).adj }));
+    if(!joined.length) return null;
+    const last = joined[joined.length - 1].date;
+    const start = new Date(new Date(last + 'T00:00:00Z').getTime() - WINDOW_DAYS * 864e5).toISOString().slice(0, 10);
+    const series = joined.filter(p => p.date > start);
+    const vals = series.map(p => p.ratio);
+    const n = vals.length;
+    const mean = vals.reduce((s, v) => s + v, 0) / n;
+    const std = n > 1 ? Math.sqrt(vals.reduce((s, v) => s + (v - mean) ** 2, 0) / (n - 1)) : 0;
+    const sorted = [...vals].sort((x, y) => x - y);
+    const median = n % 2 ? sorted[(n - 1) / 2] : (sorted[n/2 - 1] + sorted[n/2]) / 2;
+    const current = vals[n - 1];
+    return {
+      days: n, full: n >= FULL_YEAR_DAYS,
+      from: series[0].date, to: last,
+      mean, median, std, current,
+      z: std > 0 ? (current - mean) / std : 0,
+      pct: sorted.filter(v => v <= current).length / n * 100,
+      min: sorted[0], max: sorted[n - 1],
+      series,
+    };
+  }
+
+  async function loadPair(a, b){
+    const r = await fetch('/api/stocks/history?codes=' + encodeURIComponent(a + ',' + b));
+    if(!r.ok) throw new Error('history ' + r.status);
+    const j = (await r.json()).codes;
+    const leg = code => {
+      const s = j[code];
+      if(!s) return null;
+      const adj = adjusted(s);
+      const last = adj[adj.length - 1];
+      return { code, name:s.name, market:s.market, close: last ? last.raw : null, date: last ? last.date : null, adj };
+    };
+    const A = leg(a), B = leg(b);
+    return { a:A, b:B, stats: A && B && A.adj.length && B.adj.length ? compute(A.adj, B.adj) : null };
+  }
+
+  function zStatus(z){
+    const az = Math.abs(z);
+    if(az >= 2) return { cls:'extreme', text:'極端' };
+    if(az >= 1) return { cls:'deviated', text:'偏離' };
+    return { cls:'normal', text:'正常' };
+  }
+
+  function savedPair(){
+    try{ const p = JSON.parse(localStorage.getItem('stockPair')); if(p && p.a && p.b) return p; }catch(e){}
+    return { a:'2327', b:'2492' };
+  }
+  function savePair(a, b){ try{ localStorage.setItem('stockPair', JSON.stringify({ a, b })); }catch(e){} }
+
+  // ── 走勢圖（SVG）──
+  const C = {
+    line:'#4f5d3a', mean:'#8a7f5c', band1:'rgba(138,127,92,.14)', band2:'rgba(138,127,92,.07)',
+    grid:'#efece4', axis:'#b5ae9c', text:'#9a9384', textStrong:'#555',
+  };
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs, parent){
+    const e = document.createElementNS(NS, tag);
+    for(const k in attrs) e.setAttribute(k, attrs[k]);
+    if(parent) parent.appendChild(e);
+    return e;
+  }
+
+  function drawChart(host, s){
+    host.innerHTML = '';
+    if(!s || s.days < 2){ host.innerHTML = '<p class="chart-empty">資料不足，無法畫走勢圖</p>'; return; }
+    const W = host.clientWidth || 600, H = 240;
+    const m = { t:12, r:58, b:24, l:44 };
+    const iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const svg = el('svg', { width:W, height:H, viewBox:`0 0 ${W} ${H}`, role:'img',
+      'aria-label':`比值走勢，${s.from} 至 ${s.to}，平均 ${s.mean.toFixed(3)}，目前 ${s.current.toFixed(3)}` }, host);
+
+    const lo = Math.min(s.min, s.mean - 2 * s.std), hi = Math.max(s.max, s.mean + 2 * s.std);
+    const pad = (hi - lo) * 0.05 || 0.01;
+    const y0 = lo - pad, y1 = hi + pad;
+    const n = s.series.length;
+    const x = i => m.l + (n === 1 ? iw / 2 : i / (n - 1) * iw);
+    const y = v => m.t + (1 - (v - y0) / (y1 - y0)) * ih;
+
+    // 區帶 ±2σ、±1σ
+    const band = (k, fill) => el('rect', { x:m.l, width:iw, y:y(s.mean + k * s.std), height:Math.max(0, y(s.mean - k * s.std) - y(s.mean + k * s.std)), fill }, svg);
+    band(2, C.band2); band(1, C.band1);
+
+    // 格線與 y 軸刻度
+    const ticks = 4;
+    for(let i = 0; i <= ticks; i++){
+      const v = y0 + (y1 - y0) * i / ticks;
+      el('line', { x1:m.l, x2:m.l + iw, y1:y(v), y2:y(v), stroke:C.grid, 'stroke-width':1 }, svg);
+      el('text', { x:m.l - 6, y:y(v) + 4, 'text-anchor':'end', 'font-size':10, fill:C.text }, svg).textContent = v.toFixed(3);
+    }
+    // x 軸：每季一個月份標籤
+    let lastMonth = '';
+    s.series.forEach((p, i) => {
+      const mo = p.date.slice(0, 7);
+      if(mo !== lastMonth && (+p.date.slice(5, 7) - 1) % 3 === 0){
+        el('text', { x:x(i), y:H - 6, 'text-anchor':'middle', 'font-size':10, fill:C.text }, svg).textContent = p.date.slice(2, 7).replace('-', '/');
+      }
+      lastMonth = mo;
+    });
+
+    // 平均線
+    el('line', { x1:m.l, x2:m.l + iw, y1:y(s.mean), y2:y(s.mean), stroke:C.mean, 'stroke-width':1.5, 'stroke-dasharray':'4 3' }, svg);
+    // 右側直接標註
+    const label = (v, t, strong) => el('text', { x:m.l + iw + 6, y:y(v) + 4, 'font-size':10, fill: strong ? C.textStrong : C.text }, svg).textContent = t;
+    label(s.mean, '平均', true);
+    label(s.mean + s.std, '+1σ'); label(s.mean - s.std, '−1σ');
+    label(s.mean + 2 * s.std, '+2σ'); label(s.mean - 2 * s.std, '−2σ');
+
+    // 比值線
+    el('path', { d: s.series.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(p.ratio).toFixed(1)).join(''),
+      fill:'none', stroke:C.line, 'stroke-width':2, 'stroke-linejoin':'round', 'stroke-linecap':'round' }, svg);
+    // 最新點
+    el('circle', { cx:x(n - 1), cy:y(s.current), r:4, fill:C.line, stroke:'#fff', 'stroke-width':2 }, svg);
+
+    // 滑鼠十字線 + 提示
+    const cross = el('line', { y1:m.t, y2:m.t + ih, stroke:C.axis, 'stroke-width':1, visibility:'hidden' }, svg);
+    const dot = el('circle', { r:4, fill:C.line, stroke:'#fff', 'stroke-width':2, visibility:'hidden' }, svg);
+    const tip = document.createElement('div');
+    tip.className = 'chart-tip';
+    host.appendChild(tip);
+    const hit = el('rect', { x:m.l, y:m.t, width:iw, height:ih, fill:'transparent' }, svg);
+    const move = ev => {
+      const rect = svg.getBoundingClientRect();
+      const px = (ev.touches ? ev.touches[0].clientX : ev.clientX) - rect.left;
+      const i = Math.max(0, Math.min(n - 1, Math.round((px - m.l) / iw * (n - 1))));
+      const p = s.series[i], cx = x(i), cy = y(p.ratio);
+      cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
+      dot.setAttribute('cx', cx); dot.setAttribute('cy', cy); dot.setAttribute('visibility', 'visible');
+      const z = s.std > 0 ? (p.ratio - s.mean) / s.std : 0;
+      tip.innerHTML = `<b>${p.date.replace(/-/g, '/')}</b><br>比值 ${p.ratio.toFixed(3)}<br>Z ${z >= 0 ? '+' : ''}${z.toFixed(2)}`;
+      tip.style.display = 'block';
+      const tw = tip.offsetWidth;
+      tip.style.left = Math.min(Math.max(cx - tw / 2, 0), W - tw) + 'px';
+      tip.style.top = Math.max(cy - tip.offsetHeight - 10, 0) + 'px';
+    };
+    const leave = () => { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); tip.style.display = 'none'; };
+    hit.addEventListener('mousemove', move);
+    hit.addEventListener('touchmove', move, { passive:true });
+    hit.addEventListener('mouseleave', leave);
+    hit.addEventListener('touchend', leave);
+  }
+
+  window.PairStats = { loadStocks, loadPair, zStatus, drawChart, savedPair, savePair, _adjusted:adjusted, _compute:compute };
+})();

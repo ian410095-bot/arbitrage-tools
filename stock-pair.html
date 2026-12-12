@@ -68,6 +68,40 @@
     .scenario-header{font-size:12px}
   }
 
+  /* 配對標的 */
+  .pair-grid{display:grid;grid-template-columns:1fr auto 1fr;gap:0 14px;align-items:start}
+  .leg-tag{font-size:11px;color:#aaa;letter-spacing:.06em;margin-bottom:6px}
+  .code-input{width:100%;padding:8px 10px;font-size:16px;font-weight:600;border:1px solid #ddd;border-radius:7px;outline:none;background:#fafafa;font-family:inherit;letter-spacing:.03em}
+  .code-input:focus{border-color:#b0a890;background:#fff}
+  .stock-name{font-size:15px;color:#1a1a1a;margin:8px 0 2px;min-height:20px}
+  .stock-name.unknown{color:#c0392b;font-size:13px}
+  .stock-meta{font-size:12px;color:#999;min-height:16px;margin-bottom:10px}
+  .swap-btn{margin-top:22px;width:38px;height:38px;border-radius:50%;border:1px solid #e0ddd4;background:#fff;color:#8a7f5c;font-size:18px;cursor:pointer;transition:all .15s;font-family:inherit}
+  .swap-btn:hover{border-color:#b0a890;background:#f5f4f0;transform:rotate(180deg)}
+
+  /* 一年統計 */
+  .stats-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .metric .msub{font-size:11px;color:#aaa;margin-top:3px}
+  .status-badge{font-size:10px;padding:2px 7px;border-radius:6px;font-weight:600;letter-spacing:.05em;margin-left:6px;vertical-align:2px}
+  .status-badge.normal{background:#eef3e6;color:#4a6b28}
+  .status-badge.deviated{background:#faf1dc;color:#8a6118}
+  .status-badge.extreme{background:#f7dfd9;color:#8a2818}
+  .stats-note{font-size:12px;color:#999;margin-top:10px;line-height:1.6}
+  .stats-note.warn{color:#8a6118}
+  .chart{position:relative;margin-top:14px}
+  .chart-empty{font-size:13px;color:#aaa;text-align:center;padding:30px 0}
+  .chart-tip{position:absolute;display:none;pointer-events:none;background:#fff;border:1px solid #e0ddd4;border-radius:7px;padding:6px 9px;font-size:12px;color:#555;line-height:1.5;box-shadow:0 2px 8px rgba(0,0,0,.06);white-space:nowrap}
+  .chart-tip b{color:#1a1a1a;font-weight:600}
+  .fill-links{font-size:12px;color:#aaa;margin:-4px 0 10px}
+  .fill-links a{color:#8a7f5c;text-decoration:none;border-bottom:1px dotted #c9c3b0;cursor:pointer;margin-left:6px}
+
+  @media (max-width:600px){
+    .pair-grid{grid-template-columns:1fr;gap:0}
+    .swap-btn{margin:0 auto 12px;display:block;transform:rotate(90deg)}
+    .swap-btn:hover{transform:rotate(270deg)}
+    .stats-grid{grid-template-columns:1fr 1fr}
+  }
+
   .home-link{position:absolute;top:0;right:0;font-size:13px;color:#888;text-decoration:none;padding:6px 12px;border:1px solid #e0ddd4;border-radius:7px;background:#fff;transition:all .15s;font-family:inherit}
   .home-link:hover{color:#1a1a1a;border-color:#b0a890;background:#fafafa}
   .header-wrap{position:relative;padding-right:80px}
@@ -87,44 +121,46 @@
 
   <div class="card">
     <p class="section-title">配對標的</p>
-    <div class="two-col">
+    <div class="pair-grid">
       <div>
-        <div class="row">
-          <label>標的 A 名稱</label>
-          <input type="text" id="a_name" value="國巨">
-        </div>
-        <div class="row">
-          <label>標的 A 代碼</label>
-          <input type="text" id="a_code" value="2327">
-        </div>
-        <div class="row">
-          <label>標的 A 工具</label>
-          <div class="toggle-group" style="margin-left:0">
-            <button class="toggle-btn active widen" id="btn_a_spot" onclick="setInstr('a','spot')">現貨</button>
-            <div class="toggle-divider"></div>
-            <button class="toggle-btn narrow" id="btn_a_fut" onclick="setInstr('a','fut')">期貨</button>
-          </div>
+        <p class="leg-tag">標的 A</p>
+        <input type="text" class="code-input" id="a_code" list="stock_list" placeholder="輸入代碼或名稱" autocomplete="off" spellcheck="false">
+        <p class="stock-name" id="a_name"></p>
+        <p class="stock-meta" id="a_meta"></p>
+        <div class="toggle-group">
+          <button class="toggle-btn active widen" id="btn_a_spot" onclick="setInstr('a','spot')">現貨</button>
+          <div class="toggle-divider"></div>
+          <button class="toggle-btn narrow" id="btn_a_fut" onclick="setInstr('a','fut')">期貨</button>
         </div>
       </div>
+      <button class="swap-btn" id="swap_btn" title="A、B 對換" aria-label="A、B 對換">⇄</button>
       <div>
-        <div class="row">
-          <label>標的 B 名稱</label>
-          <input type="text" id="b_name" value="華新科">
-        </div>
-        <div class="row">
-          <label>標的 B 代碼</label>
-          <input type="text" id="b_code" value="2492">
-        </div>
-        <div class="row">
-          <label>標的 B 工具</label>
-          <div class="toggle-group" style="margin-left:0">
-            <button class="toggle-btn active widen" id="btn_b_spot" onclick="setInstr('b','spot')">現貨</button>
-            <div class="toggle-divider"></div>
-            <button class="toggle-btn narrow" id="btn_b_fut" onclick="setInstr('b','fut')">期貨</button>
-          </div>
+        <p class="leg-tag">標的 B</p>
+        <input type="text" class="code-input" id="b_code" list="stock_list" placeholder="輸入代碼或名稱" autocomplete="off" spellcheck="false">
+        <p class="stock-name" id="b_name"></p>
+        <p class="stock-meta" id="b_meta"></p>
+        <div class="toggle-group">
+          <button class="toggle-btn active widen" id="btn_b_spot" onclick="setInstr('b','spot')">現貨</button>
+          <div class="toggle-divider"></div>
+          <button class="toggle-btn narrow" id="btn_b_fut" onclick="setInstr('b','fut')">期貨</button>
         </div>
       </div>
     </div>
+    <datalist id="stock_list"></datalist>
+  </div>
+
+  <div class="card">
+    <p class="section-title">過去一年比值統計（除權息調整後）</p>
+    <div class="stats-grid">
+      <div class="metric"><p class="mlabel">目前比值 (A/B)</p><p class="mval" id="st_current">—</p></div>
+      <div class="metric"><p class="mlabel">一年平均值</p><p class="mval" id="st_mean">—</p></div>
+      <div class="metric"><p class="mlabel">一年中位數</p><p class="mval" id="st_median">—</p></div>
+      <div class="metric"><p class="mlabel">Z 值<span class="status-badge" id="st_badge" style="display:none"></span></p><p class="mval" id="st_z">—</p><p class="msub">（目前 − 平均）÷ 標準差</p></div>
+      <div class="metric"><p class="mlabel">百分位</p><p class="mval" id="st_pct">—</p><p class="msub">一年中比值 ≤ 目前的天數比例</p></div>
+      <div class="metric"><p class="mlabel">標準差</p><p class="mval" id="st_std">—</p><p class="msub" id="st_range"></p></div>
+    </div>
+    <p class="stats-note" id="st_note">載入中…</p>
+    <div class="chart" id="st_chart"></div>
   </div>
 
   <div class="card">
@@ -173,7 +209,7 @@
       <div>
         <div class="row">
           <label id="a_price_label">A 股價</label>
-          <input type="number" id="a_price" value="339.5" step="0.1" min="0.01">
+          <input type="number" id="a_price" value="339.5" step="0.01" min="0.01">
           <span class="unit">TWD</span>
         </div>
         <div class="row">
@@ -185,13 +221,14 @@
       <div>
         <div class="row">
           <label id="b_price_label">B 股價</label>
-          <input type="number" id="b_price" value="210" step="0.1" min="0.01">
+          <input type="number" id="b_price" value="210" step="0.01" min="0.01">
           <span class="unit">TWD</span>
         </div>
         <div class="row">
           <label>目標比值</label>
-          <input type="number" id="target_ratio" value="1.95" step="0.01" min="0.01">
+          <input type="number" id="target_ratio" value="1.95" step="0.001" min="0.001">
         </div>
+        <p class="fill-links" id="fill_links" style="display:none">帶入<a id="fill_mean">一年平均</a><a id="fill_median">一年中位數</a></p>
       </div>
     </div>
   </div>
@@ -292,25 +329,19 @@ function setInstr(leg, type){
   calc();
 }
 
-// Name inputs — update labels dynamically
-['a_name','a_code','b_name','b_code'].forEach(id => {
-  document.getElementById(id).addEventListener('input', updateLabels);
-});
-
 // Numeric inputs — trigger recalc
 ['a_price','b_price','a_lots','target_ratio','a_spec','b_spec','a_min_lot','b_min_lot']
   .forEach(id => document.getElementById(id).addEventListener('input', calc));
 
-function nameA(){
-  const n = document.getElementById('a_name').value || 'A';
-  const c = document.getElementById('a_code').value;
-  return c ? `${n} ${c}` : n;
+// leg 目前確認的代碼與名稱（查得到才算）
+const legs = { a:{ code:'', name:'' }, b:{ code:'', name:'' } };
+
+function legName(leg){
+  const L = legs[leg];
+  return L.name ? `${L.name} ${L.code}` : (L.code || leg.toUpperCase());
 }
-function nameB(){
-  const n = document.getElementById('b_name').value || 'B';
-  const c = document.getElementById('b_code').value;
-  return c ? `${n} ${c}` : n;
-}
+function nameA(){ return legName('a'); }
+function nameB(){ return legName('b'); }
 
 function updateLabels(){
   const a = nameA(), b = nameB();
@@ -444,6 +475,154 @@ function calc(){
 
 updateLabels();
 calc();
+</script>
+<script src="pairstats.js"></script>
+<script>
+// ── 代碼查詢、收盤價、一年統計 ──
+let stockMap = null;     // code → {name, market}
+let nameIndex = null;    // name → code
+let lastStats = null;
+let loadSeq = 0;
+const $ = id => document.getElementById(id);
+const fmtDate = d => d ? d.slice(5).replace('-', '/') : '';
+const MARKET = { TWSE:'上市', TPEx:'上櫃' };
+
+function resolve(text){
+  const t = (text || '').trim().toUpperCase();
+  if(!t || !stockMap) return null;
+  if(stockMap.has(t)) return t;
+  const m = t.match(/^([0-9A-Z]{4,6})\s/);            // 從下拉選單選到「2327 國巨」
+  if(m && stockMap.has(m[1])) return m[1];
+  return nameIndex.get((text || '').trim()) || null;  // 直接打中文名稱
+}
+
+function setLeg(leg, code){
+  const info = code && stockMap ? stockMap.get(code) : null;
+  legs[leg] = { code: code || '', name: info ? info.name : '' };
+  if(code) $(leg + '_code').value = code;
+  $(leg + '_name').textContent = info ? info.name : '';
+  $(leg + '_name').className = 'stock-name';
+  $(leg + '_meta').textContent = info ? MARKET[info.market] : '';
+}
+
+function onCodeInput(leg){
+  const raw = $(leg + '_code').value;
+  const code = resolve(raw);
+  if(code){
+    setLeg(leg, code);
+    updateLabels();
+    loadPair();
+  }else if(raw.trim().length >= 4 && stockMap){
+    legs[leg] = { code:'', name:'' };
+    $(leg + '_name').textContent = '查無此代碼';
+    $(leg + '_name').className = 'stock-name unknown';
+    $(leg + '_meta').textContent = '';
+  }
+}
+['a','b'].forEach(leg => $(leg + '_code').addEventListener('input', () => onCodeInput(leg)));
+
+// ⇄ A、B 整組對換：代碼、名稱、價格、現貨/期貨、規格
+$('swap_btn').addEventListener('click', () => {
+  const swapVal = (x, y) => { const t = $(x).value; $(x).value = $(y).value; $(y).value = t; };
+  [legs.a, legs.b] = [legs.b, legs.a];
+  ['code', 'price', 'spec', 'min_lot'].forEach(k => swapVal('a_' + k, 'b_' + k));
+  ['name', 'meta'].forEach(k => { const t = $('a_' + k).textContent; $('a_' + k).textContent = $('b_' + k).textContent; $('b_' + k).textContent = t; });
+  const ia = instr.a, ib = instr.b;
+  instr.a = ib; instr.b = ia;
+  ['a', 'b'].forEach(leg => {
+    $('btn_' + leg + '_spot').className = 'toggle-btn' + (instr[leg] === 'spot' ? ' active widen' : '');
+    $('btn_' + leg + '_fut').className  = 'toggle-btn' + (instr[leg] === 'fut' ? ' active narrow' : '');
+  });
+  const t = parseFloat($('target_ratio').value);
+  if(t > 0) $('target_ratio').value = (1 / t).toFixed(3);   // 比值反過來，目標也跟著換算
+  updateLabels();
+  loadPair();
+});
+
+function showStats(s){
+  lastStats = s;
+  const set = (id, v) => { $(id).textContent = v; };
+  const badge = $('st_badge');
+  if(!s){
+    ['st_current','st_mean','st_median','st_z','st_pct','st_std'].forEach(id => set(id, '—'));
+    set('st_range', ''); badge.style.display = 'none';
+    $('fill_links').style.display = 'none';
+    $('st_chart').innerHTML = '';
+    return;
+  }
+  set('st_current', s.current.toFixed(3));
+  set('st_mean', s.mean.toFixed(3));
+  set('st_median', s.median.toFixed(3));
+  set('st_z', (s.z >= 0 ? '+' : '') + s.z.toFixed(2));
+  set('st_pct', s.pct.toFixed(0) + '%');
+  set('st_std', s.std.toFixed(3));
+  set('st_range', `區間 ${s.min.toFixed(3)} – ${s.max.toFixed(3)}`);
+  const st = PairStats.zStatus(s.z);
+  badge.textContent = st.text; badge.className = 'status-badge ' + st.cls; badge.style.display = '';
+  const note = $('st_note');
+  note.className = 'stats-note' + (s.full ? '' : ' warn');
+  note.textContent = (s.full ? '' : `資料累積中（目前 ${s.days} 天，一年約 245 個交易日）。`)
+    + `樣本 ${s.days} 個交易日：${s.from.replace(/-/g, '/')} – ${s.to.replace(/-/g, '/')}。價格已依除權息、減資、面額變更調整。`;
+  $('fill_links').style.display = '';
+  PairStats.drawChart($('st_chart'), s);
+}
+
+async function loadPair(){
+  const a = legs.a.code, b = legs.b.code;
+  if(!a || !b){ showStats(null); $('st_note').textContent = '請輸入兩檔代碼'; return; }
+  if(a === b){ showStats(null); $('st_note').textContent = 'A、B 是同一檔'; return; }
+  PairStats.savePair(a, b);
+  const seq = ++loadSeq;
+  $('st_note').className = 'stats-note';
+  $('st_note').textContent = '載入中…';
+  try{
+    const r = await PairStats.loadPair(a, b);
+    if(seq !== loadSeq) return;   // 使用者已經換了別的代碼
+    ['a', 'b'].forEach(leg => {
+      const L = r[leg];
+      if(L && L.close){
+        $(leg + '_price').value = L.close;
+        $(leg + '_meta').textContent = `${MARKET[L.market]} · ${fmtDate(L.date)} 收盤 ${L.close}`;
+      }
+    });
+    calc();
+    showStats(r.stats);
+    if(!r.stats) $('st_note').textContent = '還沒有這組配對的歷史資料';
+  }catch(e){
+    if(seq !== loadSeq) return;
+    showStats(null);
+    $('st_note').textContent = '無法取得歷史資料（後端尚未設定或離線），價格可手動輸入';
+  }
+}
+
+$('fill_mean').onclick   = () => { if(lastStats){ $('target_ratio').value = lastStats.mean.toFixed(3); calc(); } };
+$('fill_median').onclick = () => { if(lastStats){ $('target_ratio').value = lastStats.median.toFixed(3); calc(); } };
+
+let resizeTimer;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => lastStats && PairStats.drawChart($('st_chart'), lastStats), 150); });
+
+(async function init(){
+  const p = PairStats.savedPair();
+  $('a_code').value = p.a; $('b_code').value = p.b;
+  legs.a = { code:p.a, name:'' }; legs.b = { code:p.b, name:'' };
+  try{
+    stockMap = await PairStats.loadStocks();
+    nameIndex = new Map([...stockMap].map(([c, v]) => [v.name, c]));
+    const dl = $('stock_list');
+    const frag = document.createDocumentFragment();
+    for(const [c, v] of stockMap){
+      const o = document.createElement('option');
+      o.value = `${c} ${v.name}`;
+      frag.appendChild(o);
+    }
+    dl.appendChild(frag);
+    setLeg('a', p.a); setLeg('b', p.b);
+    updateLabels();
+    loadPair();
+  }catch(e){
+    $('st_note').textContent = '無法載入股票清單（後端尚未設定或離線），價格可手動輸入';
+  }
+})();
 </script>
 </body>
 </html>

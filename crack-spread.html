@@ -575,12 +575,44 @@ function calc(){
   runScenario('a', a_crude_exit, a_gas_exit, a_distill_exit);
   runScenario('b', b_crude_exit, b_gas_exit, b_distill_exit);
   runScenario('c', c_crude_exit, c_gas_exit, c_distill_exit);
+
+  if(window.crackStats) crackStats.refresh(current_crack);
 }
 
 calc();
 setRatio('321');
 </script>
 <script src="live.js"></script>
+<script src="pairstats.js"></script>
+<script src="statscard.js"></script>
+<script>
+// 過去一年裂解價差統計：依目前選的原油體系與比例，用每日收盤重算歷史；「目前」用上面輸入的價格
+var crackStats = (() => {
+  const card = StatsCard.mount(document.getElementById('current_crack').closest('.card'), {
+    title: '過去一年裂解價差統計', label: '裂解價差', digits: 2,
+    onFill: v => { document.getElementById('target_crack').value = v; calc(); },
+  });
+  let daily = null, cacheKey = '', points = [];
+  function refresh(current){
+    if(!daily) return;
+    const r = effectiveRatio(), crude = system === 'brent' ? 'BRENT' : 'WTI';
+    const key = crude + '|' + r.crude + r.gas + r.distill;
+    const title = r.label + ' ' + defaults[system].name + ' 裂解價差';
+    card.title(`過去一年 ${title}統計`);
+    if(key !== cacheKey){
+      cacheKey = key;
+      points = PairStats.combine(daily, [crude, 'RBOB', 'ULSD'],
+        (c, g, d) => (r.gas * g * 42 + r.distill * d * 42) / r.crude - c);
+    }
+    if(!points.length){ card.message('還沒有歷史資料（電腦上的報價推送程式會自動補一年日線）'); return; }
+    card.show(PairStats.seriesStats(points, isFinite(current) ? current : null),
+      `單位 USD/桶。歷史為 ${defaults[system].name}（MT5）與 CME RBOB、ULSD 期貨每日收盤，最後一天用目前輸入的價格。`);
+  }
+  PairStats.loadDaily(['WTI', 'BRENT', 'RBOB', 'ULSD']).then(d => { daily = d; calc(); })
+    .catch(() => card.message('歷史資料讀取失敗'));
+  return { refresh };
+})();
+</script>
 <script>
 // 原油依 WTI / Brent 帶入 MT5 報價；汽油、蒸餾油帶入 CME RBOB / ULSD 期貨（Yahoo，延遲約 10 分鐘）
 var live = LiveQuotes.init({

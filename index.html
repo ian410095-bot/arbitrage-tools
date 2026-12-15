@@ -36,6 +36,7 @@
   .status-badge.deviated{background:#faf1dc;color:#8a6118}
   .status-badge.extreme{background:#f7dfd9;color:#8a2818}
   .status-badge.na{background:#eeeae0;color:#999}
+  .zline{font-size:11px;color:#999;margin-top:4px;min-height:15px}
   .status-badge.soon{background:#e8e4d8;color:#8a7f5c}
 
   .metric-main{margin:14px 0 10px}
@@ -87,6 +88,7 @@
       <div class="metric-main">
         <div class="label">目前比值</div>
         <div class="value na" id="gs_ratio">—</div>
+        <div class="zline" id="gs_zline"></div>
       </div>
 
       <div class="input-row" onclick="event.stopPropagation()">
@@ -176,6 +178,7 @@
       <div class="metric-main">
         <div class="label">目前價差 (USD/桶)</div>
         <div class="value na" id="cs_crack">—</div>
+        <div class="zline" id="cs_zline"></div>
       </div>
 
       <div class="input-row" onclick="event.stopPropagation()" style="flex-wrap:wrap">
@@ -223,20 +226,30 @@ function updateRatio(){
     ratioEl.classList.add('na');
     statusEl.textContent = '待輸入';
     statusEl.className = 'status-badge na';
+    document.getElementById('gs_zline').textContent = '';
     return;
   }
   const ratio = xau / xag;
   ratioEl.textContent = ratio.toFixed(2);
   ratioEl.classList.remove('na');
 
-  // Rough status thresholds (placeholder — will be replaced by real historical stats later)
-  // Historical avg ~65, ±1σ ~55-75, extreme <45 or >85
-  let cls, text;
-  if(ratio < 45 || ratio > 85){ cls='extreme'; text='極端'; }
-  else if(ratio < 55 || ratio > 75){ cls='deviated'; text='偏離'; }
-  else { cls='normal'; text='正常'; }
-  statusEl.textContent = text;
-  statusEl.className = 'status-badge '+cls;
+  setZ(statusEl, document.getElementById('gs_zline'), gsPoints, ratio, 2);
+}
+
+// 燈號依過去一年日收盤的 Z 值（|Z|<1 正常、<2 偏離、≥2 極端），與股票配對相同
+let gsPoints = null, csPoints = null;   // null = 載入中，[] = 沒有歷史資料
+function setZ(badge, line, points, cur, dg){
+  if(!points || !points.length || !window.PairStats){
+    badge.textContent = points ? '無歷史資料' : '載入中';
+    badge.className = 'status-badge na';
+    line.textContent = '';
+    return;
+  }
+  const s = PairStats.seriesStats(points, cur);
+  const st = PairStats.zStatus(s.z);
+  badge.textContent = st.text;
+  badge.className = 'status-badge ' + st.cls;
+  line.textContent = `一年平均 ${s.mean.toFixed(dg)} · Z ${s.z >= 0 ? '+' : ''}${s.z.toFixed(2)} · 百分位 ${s.pct.toFixed(0)}%`;
 }
 
 xauInput.addEventListener('input', updateRatio);
@@ -258,6 +271,7 @@ function updateCrack(){
     csCrackEl.classList.add('na');
     csStatusEl.textContent = '待輸入';
     csStatusEl.className = 'status-badge na';
+    document.getElementById('cs_zline').textContent = '';
     return;
   }
   // 3:2:1 crack in USD/barrel = (2*gas*42 + 1*distill*42)/3 − crude
@@ -265,14 +279,7 @@ function updateCrack(){
   csCrackEl.textContent = crack.toFixed(2);
   csCrackEl.classList.remove('na');
 
-  // Rough status thresholds for 3:2:1 crack (USD/barrel)
-  // Historical normal ~15-25, elevated 25-40, extreme >40 or <10
-  let cls, text;
-  if(crack > 40 || crack < 10){ cls='extreme'; text='極端'; }
-  else if(crack > 25 || crack < 15){ cls='deviated'; text='偏離'; }
-  else { cls='normal'; text='正常'; }
-  csStatusEl.textContent = text;
-  csStatusEl.className = 'status-badge '+cls;
+  setZ(csStatusEl, document.getElementById('cs_zline'), csPoints, crack, 2);
 }
 
 csCrude.addEventListener('input', updateCrack);
@@ -377,6 +384,14 @@ fetchQuotes();
 setInterval(fetchQuotes, 30000);
 </script>
 <script src="pairstats.js"></script>
-<script>updateStockPair();</script>
+<script>
+updateStockPair();
+// 金銀比、裂解價差的一年日收盤（MT5 / CME 期貨）→ 首頁燈號
+PairStats.loadDaily(['XAU', 'XAG', 'WTI', 'RBOB', 'ULSD']).then(d => {
+  gsPoints = PairStats.combine(d, ['XAU', 'XAG'], (au, ag) => au / ag);
+  csPoints = PairStats.combine(d, ['WTI', 'RBOB', 'ULSD'], (c, g, x) => (2 * g * 42 + x * 42) / 3 - c);
+}).catch(() => { gsPoints = []; csPoints = []; })
+  .then(() => { updateRatio(); updateCrack(); });
+</script>
 </body>
 </html>

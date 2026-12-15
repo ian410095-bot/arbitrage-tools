@@ -3,7 +3,9 @@
 // PairStats.loadStocks()            → Map(code → {name, market})
 // PairStats.loadPair(a, b)          → { a:{code,name,market,close,date}, b:{...}, stats } 或丟出錯誤
 // PairStats.zStatus(z)              → { cls:'normal'|'deviated'|'extreme', text }
-// PairStats.drawChart(el, stats)    → 在 el 裡畫比值走勢（平均線、±1σ / ±2σ 區帶、滑鼠十字線）
+// PairStats.drawChart(el, stats, {label, digits}) → 在 el 裡畫走勢（平均線、±1σ / ±2σ 區帶、滑鼠十字線）
+// PairStats.loadDaily(keys) / combine(daily, keys, fn) / seriesStats(points, live)
+//                                   → 商品日線（金銀比、裂解價差）的一年統計
 // PairStats.savedPair() / savePair(a, b) → 首頁與配對頁共用目前選的配對
 (function(){
   const WINDOW_DAYS = 365;
@@ -49,8 +51,13 @@
 
   function compute(adjA, adjB){
     const mapB = new Map(adjB.map(p => [p.date, p]));
-    const joined = adjA.filter(p => mapB.has(p.date)).map(p => ({ date:p.date, ratio: p.adj / mapB.get(p.date).adj }));
+    return seriesStats(adjA.filter(p => mapB.has(p.date)).map(p => ({ date:p.date, ratio: p.adj / mapB.get(p.date).adj })));
+  }
+
+  // 通用：[{date, ratio}]（依日期排序）→ 近一年統計。live 有值時取代最後一天（用即時報價當「目前」）
+  function seriesStats(joined, live){
     if(!joined.length) return null;
+    if(live != null && isFinite(live)) joined = [...joined.slice(0, -1), { date: joined[joined.length - 1].date, ratio: live }];
     const last = joined[joined.length - 1].date;
     const start = new Date(new Date(last + 'T00:00:00Z').getTime() - WINDOW_DAYS * 864e5).toISOString().slice(0, 10);
     const series = joined.filter(p => p.date > start);
@@ -87,6 +94,30 @@
     return { a:A, b:B, stats: A && B && A.adj.length && B.adj.length ? compute(A.adj, B.adj) : null };
   }
 
+  // 商品每日收盤：loadDaily(['XAU','XAG']) → { XAU: Map(date → close), ... }
+  const dailyCache = {};
+  function loadDaily(keys){
+    const id = keys.join(',');
+    if(!dailyCache[id]){
+      dailyCache[id] = fetch('/api/daily?keys=' + encodeURIComponent(id)).then(r => {
+        if(!r.ok) throw new Error('daily ' + r.status);
+        return r.json();
+      }).then(j => {
+        const out = {};
+        for(const k of keys) out[k] = new Map(j.keys[k] || []);
+        return out;
+      }).catch(e => { delete dailyCache[id]; throw e; });
+    }
+    return dailyCache[id];
+  }
+
+  // 多個商品依共同交易日組合：combine(daily, ['XAU','XAG'], (xau, xag) => xau / xag) → [{date, ratio}]
+  function combine(daily, keys, fn){
+    const maps = keys.map(k => daily[k]);
+    const dates = [...maps[0].keys()].filter(d => maps.every(m => m.has(d))).sort();
+    return dates.map(d => ({ date:d, ratio: fn(...maps.map(m => m.get(d))) })).filter(p => isFinite(p.ratio));
+  }
+
   function zStatus(z){
     const az = Math.abs(z);
     if(az >= 2) return { cls:'extreme', text:'極端' };
@@ -113,14 +144,15 @@
     return e;
   }
 
-  function drawChart(host, s){
+  function drawChart(host, s, opts){
+    const lbl = (opts && opts.label) || '比值', dg = (opts && opts.digits != null) ? opts.digits : 3;
     host.innerHTML = '';
     if(!s || s.days < 2){ host.innerHTML = '<p class="chart-empty">資料不足，無法畫走勢圖</p>'; return; }
     const W = host.clientWidth || 600, H = 240;
     const m = { t:12, r:58, b:24, l:44 };
     const iw = W - m.l - m.r, ih = H - m.t - m.b;
     const svg = el('svg', { width:W, height:H, viewBox:`0 0 ${W} ${H}`, role:'img',
-      'aria-label':`比值走勢，${s.from} 至 ${s.to}，平均 ${s.mean.toFixed(3)}，目前 ${s.current.toFixed(3)}` }, host);
+      'aria-label':`走勢，${s.from} 至 ${s.to}，平均 ${s.mean.toFixed(dg)}，目前 ${s.current.toFixed(dg)}` }, host);
 
     const lo = Math.min(s.min, s.mean - 2 * s.std), hi = Math.max(s.max, s.mean + 2 * s.std);
     const pad = (hi - lo) * 0.05 || 0.01;
@@ -138,7 +170,7 @@
     for(let i = 0; i <= ticks; i++){
       const v = y0 + (y1 - y0) * i / ticks;
       el('line', { x1:m.l, x2:m.l + iw, y1:y(v), y2:y(v), stroke:C.grid, 'stroke-width':1 }, svg);
-      el('text', { x:m.l - 6, y:y(v) + 4, 'text-anchor':'end', 'font-size':10, fill:C.text }, svg).textContent = v.toFixed(3);
+      el('text', { x:m.l - 6, y:y(v) + 4, 'text-anchor':'end', 'font-size':10, fill:C.text }, svg).textContent = v.toFixed(dg);
     }
     // x 軸：每季一個月份標籤
     let lastMonth = '';
@@ -179,7 +211,7 @@
       cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
       dot.setAttribute('cx', cx); dot.setAttribute('cy', cy); dot.setAttribute('visibility', 'visible');
       const z = s.std > 0 ? (p.ratio - s.mean) / s.std : 0;
-      tip.innerHTML = `<b>${p.date.replace(/-/g, '/')}</b><br>比值 ${p.ratio.toFixed(3)}<br>Z ${z >= 0 ? '+' : ''}${z.toFixed(2)}`;
+      tip.innerHTML = `<b>${p.date.replace(/-/g, '/')}</b><br>${lbl} ${p.ratio.toFixed(dg)}<br>Z ${z >= 0 ? '+' : ''}${z.toFixed(2)}`;
       tip.style.display = 'block';
       const tw = tip.offsetWidth;
       tip.style.left = Math.min(Math.max(cx - tw / 2, 0), W - tw) + 'px';
@@ -192,5 +224,5 @@
     hit.addEventListener('touchend', leave);
   }
 
-  window.PairStats = { loadStocks, loadPair, zStatus, drawChart, savedPair, savePair, _adjusted:adjusted, _compute:compute };
+  window.PairStats = { loadStocks, loadPair, loadDaily, combine, seriesStats, zStatus, drawChart, savedPair, savePair, _adjusted:adjusted, _compute:compute };
 })();

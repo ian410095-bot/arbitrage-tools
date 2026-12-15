@@ -1,6 +1,6 @@
 // /api/daily — 商品每日收盤（金銀比、裂解價差的一年統計用）
 //
-// GET  /api/daily?keys=XAU,XAG        → { keys: { XAU: [["2026-12-14", 3666.53], ...], ... } }（近 400 天）
+// GET  /api/daily?keys=XAU,XAG        → { keys: { XAU: [["2026-12-14", 3666.53], ...], ... } }（近 3 年）
 // POST /api/daily（需 Authorization: Bearer <PUSH_TOKEN>）
 //      body: { rows: [[key, "YYYY-MM-DD", close], ...] }  同 key+日期 覆蓋（當天的 K 棒會隨盤中更新）
 //
@@ -10,7 +10,7 @@ const KEY_RE = /^[A-Z][A-Z0-9_]{1,15}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_ROWS = 3000;
 const MAX_KEYS = 8;
-const DAYS = 400;
+const DAYS = 3 * 365 + 35;   // 三年統計 + 緩衝
 
 const CREATE = `CREATE TABLE IF NOT EXISTS daily_close (
   key   TEXT NOT NULL,

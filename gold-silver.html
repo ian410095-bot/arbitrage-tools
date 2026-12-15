@@ -341,18 +341,18 @@ calc();
 <script src="pairstats.js"></script>
 <script src="statscard.js"></script>
 <script>
-// 過去一年金銀比統計：歷史用 MT5 XAUUSD / XAGUSD 日收盤，「目前」用上面輸入的價格
+// 過去 1～3 年金銀比統計：歷史用 MT5 XAUUSD / XAGUSD 日收盤，「目前」用上面輸入的價格
 const goldStats = (() => {
   const $ = id => document.getElementById(id);
   const card = StatsCard.mount($('current_ratio').closest('.card'), {
-    title: '過去一年金銀比統計', label: '金銀比', digits: 2,
+    subject: '金銀比', label: '金銀比', digits: 2,
     onFill: v => { $('target_ratio').value = v; calc(); },
   });
   let points = null;
   function refresh(){
     if(!points) return;
     const xau = parseFloat($('xau_price').value), xag = parseFloat($('xag_price').value);
-    card.show(PairStats.seriesStats(points, xau > 0 && xag > 0 ? xau / xag : null),
+    card.show(points, xau > 0 && xag > 0 ? xau / xag : null,
       '歷史為 MT5 XAUUSD ÷ XAGUSD 每日收盤，最後一天用目前輸入的價格。');
   }
   PairStats.loadDaily(['XAU', 'XAG']).then(d => {

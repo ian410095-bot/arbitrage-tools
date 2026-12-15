@@ -1,11 +1,21 @@
-// statscard.js — 「過去一年統計」卡片（金銀比、裂解價差共用；需先載入 pairstats.js）
+// statscard.js — 「過去 N 年統計」卡片（金銀比、裂解價差共用；需先載入 pairstats.js）
 //
-// const card = StatsCard.mount(插在這個元素後面, { title, label, digits, onFill(value) });
-// card.show(stats, note)   顯示統計與走勢圖（stats 來自 PairStats.seriesStats）
-// card.message(text)       沒有資料時顯示訊息
-// card.title(text)         改卡片標題
+// const card = StatsCard.mount(插在這個元素後面, { subject, label, digits, onFill(value) });
+// card.show(points, live, note)  points = [{date, ratio}]（每日），live = 目前值；依選的 1／2／3 年計算並畫圖
+// card.message(text)             沒有資料時顯示訊息
+// card.subject(text)             改標題中的主題（「過去 N 年 ___ 統計」）
+// 選的年數存在 localStorage（statsYears），各頁共用
 (function(){
+  const YEARS = [1, 2, 3];
+  const CN = { 1:'一', 2:'兩', 3:'三' };
   const CSS = `
+  .sc-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+  .sc-head .section-title{margin:0}
+  .sc-years{display:flex;border:1px solid #ddd;border-radius:7px;overflow:hidden;flex-shrink:0}
+  .sc-years button{padding:4px 12px;font-size:12px;border:none;background:transparent;color:#888;cursor:pointer;font-family:inherit}
+  .sc-years button+button{border-left:1px solid #ddd}
+  .sc-years button.on{background:#f0ede4;color:#4f5d3a;font-weight:600}
+  .sc-years button:not(.on):hover{background:#f5f4f0}
   .sc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
   .sc-grid .metric{background:#f8f7f3;border-radius:8px;padding:12px 14px}
   .sc-grid .mlabel{font-size:11px;color:#999;margin:0 0 4px}
@@ -25,6 +35,11 @@
   .chart-tip b{color:#1a1a1a;font-weight:600}
   @media (max-width:600px){ .sc-grid{grid-template-columns:1fr 1fr} }`;
 
+  function savedYears(){
+    const y = +localStorage.getItem('statsYears');
+    return YEARS.includes(y) ? y : 1;
+  }
+
   function mount(after, opt){
     if(!document.getElementById('statscard-css')){
       const st = document.createElement('style');
@@ -32,38 +47,66 @@
       document.head.appendChild(st);
     }
     const dg = opt.digits;
+    let years = savedYears(), subject = opt.subject;
     const card = document.createElement('div');
     card.className = 'card';
     card.innerHTML = `
-      <p class="section-title"></p>
+      <div class="sc-head">
+        <p class="section-title" data-k="title"></p>
+        <div class="sc-years" role="group" aria-label="統計期間">
+          ${YEARS.map(y => `<button type="button" data-y="${y}">${y} 年</button>`).join('')}
+        </div>
+      </div>
       <div class="sc-grid">
         <div class="metric"><p class="mlabel">目前${opt.label}</p><p class="mval" data-k="current">—</p></div>
-        <div class="metric"><p class="mlabel">一年平均值</p><p class="mval" data-k="mean">—</p></div>
-        <div class="metric"><p class="mlabel">一年中位數</p><p class="mval" data-k="median">—</p></div>
+        <div class="metric"><p class="mlabel"><span data-k="yl"></span>平均值</p><p class="mval" data-k="mean">—</p></div>
+        <div class="metric"><p class="mlabel"><span data-k="yl"></span>中位數</p><p class="mval" data-k="median">—</p></div>
         <div class="metric"><p class="mlabel">Z 值<span class="status-badge" data-k="badge" style="display:none"></span></p><p class="mval" data-k="z">—</p><p class="msub">（目前 − 平均）÷ 標準差</p></div>
-        <div class="metric"><p class="mlabel">百分位</p><p class="mval" data-k="pct">—</p><p class="msub">一年中 ≤ 目前的天數比例</p></div>
+        <div class="metric"><p class="mlabel">百分位</p><p class="mval" data-k="pct">—</p><p class="msub">期間內 ≤ 目前的天數比例</p></div>
         <div class="metric"><p class="mlabel">標準差</p><p class="mval" data-k="std">—</p><p class="msub" data-k="range"></p></div>
       </div>
       <p class="sc-note" data-k="note">載入中…</p>
-      <p class="sc-fill" data-k="fill" style="display:none">目標${opt.label}帶入<a data-k="fill_mean">一年平均</a><a data-k="fill_median">一年中位數</a></p>
+      <p class="sc-fill" data-k="fill" style="display:none">目標${opt.label}帶入<a data-k="fill_mean"></a><a data-k="fill_median"></a></p>
       <div class="chart" data-k="chart"></div>`;
-    card.querySelector('.section-title').textContent = opt.title;
     after.parentNode.insertBefore(card, after.nextSibling);
     const q = k => card.querySelector(`[data-k="${k}"]`);
-    let last = null;
+    const qa = k => card.querySelectorAll(`[data-k="${k}"]`);
 
+    let input = null;   // { points, live, note }
+    let last = null;    // 目前顯示的統計
+    let drawn = '';
+
+    function labels(){
+      q('title').textContent = `過去${CN[years]}年${subject}統計`;
+      qa('yl').forEach(e => e.textContent = CN[years] + '年');
+      q('fill_mean').textContent = CN[years] + '年平均';
+      q('fill_median').textContent = CN[years] + '年中位數';
+      card.querySelectorAll('[data-y]').forEach(b => {
+        const on = +b.dataset.y === years;
+        b.className = on ? 'on' : '';
+        b.setAttribute('aria-pressed', on);
+      });
+    }
+    labels();
+
+    card.querySelectorAll('[data-y]').forEach(b => b.onclick = () => {
+      years = +b.dataset.y;
+      try{ localStorage.setItem('statsYears', years); }catch(e){}
+      labels(); render();
+    });
     q('fill_mean').onclick = () => last && opt.onFill && opt.onFill(+last.mean.toFixed(dg));
     q('fill_median').onclick = () => last && opt.onFill && opt.onFill(+last.median.toFixed(dg));
 
     function clear(){
       ['current','mean','median','z','pct','std'].forEach(k => q(k).textContent = '—');
       q('range').textContent = ''; q('badge').style.display = 'none'; q('fill').style.display = 'none';
-      q('chart').innerHTML = '';
+      q('chart').innerHTML = ''; drawn = '';
     }
-    function message(text){ last = null; clear(); q('note').className = 'sc-note'; q('note').textContent = text; }
+    function message(text){ input = null; last = null; clear(); q('note').className = 'sc-note'; q('note').textContent = text; }
 
-    let drawn = '';
-    function show(s, note){
+    function render(force){
+      if(!input) return;
+      const s = PairStats.seriesStats(input.points, input.live, years);
       if(!s){ message('還沒有歷史資料'); return; }
       last = s;
       const f = v => v.toFixed(dg);
@@ -77,20 +120,20 @@
       const st = PairStats.zStatus(s.z);
       const b = q('badge'); b.textContent = st.text; b.className = 'status-badge ' + st.cls; b.style.display = '';
       q('note').className = 'sc-note' + (s.full ? '' : ' warn');
-      q('note').textContent = (s.full ? '' : `資料累積中（目前 ${s.days} 天）。`)
-        + `樣本 ${s.days} 個交易日：${s.from.replace(/-/g, '/')} – ${s.to.replace(/-/g, '/')}。` + (note || '');
+      q('note').textContent = (s.full ? '' : `資料不足 ${CN[years]}年（目前只有 ${s.days} 天）。`)
+        + `樣本 ${s.days} 個交易日：${s.from.replace(/-/g, '/')} – ${s.to.replace(/-/g, '/')}。` + (input.note || '');
       q('fill').style.display = opt.onFill ? '' : 'none';
       // 只有內容變了才重畫（輸入框每打一個字都會呼叫）
-      const sig = s.days + '|' + s.to + '|' + s.current;
-      if(sig !== drawn){ drawn = sig; PairStats.drawChart(q('chart'), s, { label: opt.label, digits: dg }); }
+      const sig = s.days + '|' + s.from + '|' + s.to + '|' + s.current;
+      if(force || sig !== drawn){ drawn = sig; PairStats.drawChart(q('chart'), s, { label: opt.label, digits: dg }); }
     }
 
     let t;
-    window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if(last){ drawn = ''; show(last, q('note').dataset.extra); } }, 150); });
+    window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => render(true), 150); });
     return {
-      show: (s, note) => { q('note').dataset.extra = note || ''; show(s, note); },
+      show: (points, live, note) => { input = { points, live, note }; render(); },
       message,
-      title: t => { card.querySelector('.section-title').textContent = t; },
+      subject: text => { subject = text; labels(); },
     };
   }
 

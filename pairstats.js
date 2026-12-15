@@ -54,12 +54,13 @@
     return seriesStats(adjA.filter(p => mapB.has(p.date)).map(p => ({ date:p.date, ratio: p.adj / mapB.get(p.date).adj })));
   }
 
-  // 通用：[{date, ratio}]（依日期排序）→ 近一年統計。live 有值時取代最後一天（用即時報價當「目前」）
-  function seriesStats(joined, live){
+  // 通用：[{date, ratio}]（依日期排序）→ 近 years 年統計（預設 1 年）。live 有值時取代最後一天（用即時報價當「目前」）
+  function seriesStats(joined, live, years){
+    years = years || 1;
     if(!joined.length) return null;
     if(live != null && isFinite(live)) joined = [...joined.slice(0, -1), { date: joined[joined.length - 1].date, ratio: live }];
     const last = joined[joined.length - 1].date;
-    const start = new Date(new Date(last + 'T00:00:00Z').getTime() - WINDOW_DAYS * 864e5).toISOString().slice(0, 10);
+    const start = new Date(new Date(last + 'T00:00:00Z').getTime() - WINDOW_DAYS * years * 864e5).toISOString().slice(0, 10);
     const series = joined.filter(p => p.date > start);
     const vals = series.map(p => p.ratio);
     const n = vals.length;
@@ -69,7 +70,7 @@
     const median = n % 2 ? sorted[(n - 1) / 2] : (sorted[n/2 - 1] + sorted[n/2]) / 2;
     const current = vals[n - 1];
     return {
-      days: n, full: n >= FULL_YEAR_DAYS,
+      days: n, full: n >= FULL_YEAR_DAYS * years, years,
       from: series[0].date, to: last,
       mean, median, std, current,
       z: std > 0 ? (current - mean) / std : 0,
@@ -172,11 +173,13 @@
       el('line', { x1:m.l, x2:m.l + iw, y1:y(v), y2:y(v), stroke:C.grid, 'stroke-width':1 }, svg);
       el('text', { x:m.l - 6, y:y(v) + 4, 'text-anchor':'end', 'font-size':10, fill:C.text }, svg).textContent = v.toFixed(dg);
     }
-    // x 軸：每季一個月份標籤
+    // x 軸：一年內每季、超過一年每半年一個月份標籤（窄螢幕再放寬）
+    const span = (new Date(s.to) - new Date(s.from)) / 864e5 / 365;
+    const every = span > 1.2 ? (W < 500 ? 12 : 6) : 3;
     let lastMonth = '';
     s.series.forEach((p, i) => {
       const mo = p.date.slice(0, 7);
-      if(mo !== lastMonth && (+p.date.slice(5, 7) - 1) % 3 === 0){
+      if(mo !== lastMonth && (+p.date.slice(5, 7) - 1) % every === 0){
         el('text', { x:x(i), y:H - 6, 'text-anchor':'middle', 'font-size':10, fill:C.text }, svg).textContent = p.date.slice(2, 7).replace('-', '/');
       }
       lastMonth = mo;

@@ -236,7 +236,7 @@ function updateRatio(){
   setZ(statusEl, document.getElementById('gs_zline'), gsPoints, ratio, 2);
 }
 
-// 燈號依過去一年日收盤的 Z 值（|Z|<1 正常、<2 偏離、≥2 極端），與股票配對相同
+// 燈號依過去 1～3 年日收盤的 Z 值（|Z|<1 正常、<2 偏離、≥2 極端），與股票配對相同
 let gsPoints = null, csPoints = null;   // null = 載入中，[] = 沒有歷史資料
 function setZ(badge, line, points, cur, dg){
   if(!points || !points.length || !window.PairStats){
@@ -245,11 +245,13 @@ function setZ(badge, line, points, cur, dg){
     line.textContent = '';
     return;
   }
-  const s = PairStats.seriesStats(points, cur);
+  // 期間跟計算器頁選的 1／2／3 年一致
+  const yrs = [1, 2, 3].includes(+localStorage.getItem('statsYears')) ? +localStorage.getItem('statsYears') : 1;
+  const s = PairStats.seriesStats(points, cur, yrs);
   const st = PairStats.zStatus(s.z);
   badge.textContent = st.text;
   badge.className = 'status-badge ' + st.cls;
-  line.textContent = `一年平均 ${s.mean.toFixed(dg)} · Z ${s.z >= 0 ? '+' : ''}${s.z.toFixed(2)} · 百分位 ${s.pct.toFixed(0)}%`;
+  line.textContent = `${'一兩三'[yrs - 1]}年平均 ${s.mean.toFixed(dg)} · Z ${s.z >= 0 ? '+' : ''}${s.z.toFixed(2)} · 百分位 ${s.pct.toFixed(0)}%`;
 }
 
 xauInput.addEventListener('input', updateRatio);

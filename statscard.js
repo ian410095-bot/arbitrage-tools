@@ -1,6 +1,6 @@
-// statscard.js — 「過去 N 年統計」卡片（金銀比、裂解價差共用；需先載入 pairstats.js）
+// statscard.js — 「過去 N 年統計」卡片（金銀比、裂解價差、股票配對共用；需先載入 pairstats.js）
 //
-// const card = StatsCard.mount(插在這個元素後面, { subject, label, digits, onFill(value) });
+// const card = StatsCard.mount(插在這個元素後面, { subject, label, digits, onFill(value), onStats(stats, 期間名稱) });
 // card.show(points, live, note)  points = [{date, ratio}]（每日），live = 目前值；依選的 1／2／3 年計算並畫圖
 // card.message(text)             沒有資料時顯示訊息
 // card.subject(text)             改標題中的主題（「過去 N 年 ___ 統計」）
@@ -35,11 +35,6 @@
   .chart-tip b{color:#1a1a1a;font-weight:600}
   @media (max-width:600px){ .sc-grid{grid-template-columns:1fr 1fr} }`;
 
-  function savedYears(){
-    const y = +localStorage.getItem('statsYears');
-    return YEARS.includes(y) ? y : 1;
-  }
-
   function mount(after, opt){
     if(!document.getElementById('statscard-css')){
       const st = document.createElement('style');
@@ -47,7 +42,7 @@
       document.head.appendChild(st);
     }
     const dg = opt.digits;
-    let years = savedYears(), subject = opt.subject;
+    let years = PairStats.savedYears(), subject = opt.subject;
     const card = document.createElement('div');
     card.className = 'card';
     card.innerHTML = `
@@ -102,13 +97,14 @@
       q('range').textContent = ''; q('badge').style.display = 'none'; q('fill').style.display = 'none';
       q('chart').innerHTML = ''; drawn = '';
     }
-    function message(text){ input = null; last = null; clear(); q('note').className = 'sc-note'; q('note').textContent = text; }
+    function message(text){ input = null; last = null; clear(); if(opt.onStats) opt.onStats(null); q('note').className = 'sc-note'; q('note').textContent = text; }
 
     function render(force){
       if(!input) return;
       const s = PairStats.seriesStats(input.points, input.live, years);
       if(!s){ message('還沒有歷史資料'); return; }
       last = s;
+      if(opt.onStats) opt.onStats(s, CN[years] + '年');
       const f = v => v.toFixed(dg);
       q('current').textContent = f(s.current);
       q('mean').textContent = f(s.mean);
@@ -120,7 +116,7 @@
       const st = PairStats.zStatus(s.z);
       const b = q('badge'); b.textContent = st.text; b.className = 'status-badge ' + st.cls; b.style.display = '';
       q('note').className = 'sc-note' + (s.full ? '' : ' warn');
-      q('note').textContent = (s.full ? '' : `資料不足 ${CN[years]}年（目前只有 ${s.days} 天）。`)
+      q('note').textContent = (s.full ? '' : `資料不足${CN[years]}年（目前只有 ${s.days} 天）。`)
         + `樣本 ${s.days} 個交易日：${s.from.replace(/-/g, '/')} – ${s.to.replace(/-/g, '/')}。` + (input.note || '');
       q('fill').style.display = opt.onFill ? '' : 'none';
       // 只有內容變了才重畫（輸入框每打一個字都會呼叫）

@@ -1,5 +1,5 @@
 // GET /api/stocks/history?codes=2327,2492
-// 回傳每檔近 13 個月的「未調整」收盤價與除權息/減資等事件，調整與統計在瀏覽器端 pairstats.js 計算
+// 回傳每檔近 37 個月的「未調整」收盤價與除權息/減資等事件，調整與統計在瀏覽器端 pairstats.js 計算
 // { codes: { "2327": { name, market, months: { "2026-12": { "11": 339.5, ... } }, events: [["2026-07-15", 0.97], ...] } } }
 
 const CODE_RE = /^[0-9A-Z]{4,6}$/;
@@ -19,7 +19,7 @@ export async function onRequestGet({ request, env }) {
   if (!codes.length) return json({ error: 'codes required' }, 400);
 
   const now = new Date();
-  const from = new Date(Date.UTC(now.getUTCFullYear() - 1, now.getUTCMonth() - 1, 1));
+  const from = new Date(Date.UTC(now.getUTCFullYear() - 3, now.getUTCMonth() - 1, 1));
   const fromYm = from.toISOString().slice(0, 7);
   const fromDate = fromYm + '-01';
 

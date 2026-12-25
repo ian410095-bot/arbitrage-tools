@@ -79,19 +79,6 @@
   .swap-btn{margin-top:22px;width:38px;height:38px;border-radius:50%;border:1px solid #e0ddd4;background:#fff;color:#8a7f5c;font-size:18px;cursor:pointer;transition:all .15s;font-family:inherit}
   .swap-btn:hover{border-color:#b0a890;background:#f5f4f0;transform:rotate(180deg)}
 
-  /* 一年統計 */
-  .stats-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-  .metric .msub{font-size:11px;color:#aaa;margin-top:3px}
-  .status-badge{font-size:10px;padding:2px 7px;border-radius:6px;font-weight:600;letter-spacing:.05em;margin-left:6px;vertical-align:2px}
-  .status-badge.normal{background:#eef3e6;color:#4a6b28}
-  .status-badge.deviated{background:#faf1dc;color:#8a6118}
-  .status-badge.extreme{background:#f7dfd9;color:#8a2818}
-  .stats-note{font-size:12px;color:#999;margin-top:10px;line-height:1.6}
-  .stats-note.warn{color:#8a6118}
-  .chart{position:relative;margin-top:14px}
-  .chart-empty{font-size:13px;color:#aaa;text-align:center;padding:30px 0}
-  .chart-tip{position:absolute;display:none;pointer-events:none;background:#fff;border:1px solid #e0ddd4;border-radius:7px;padding:6px 9px;font-size:12px;color:#555;line-height:1.5;box-shadow:0 2px 8px rgba(0,0,0,.06);white-space:nowrap}
-  .chart-tip b{color:#1a1a1a;font-weight:600}
   .fill-links{font-size:12px;color:#aaa;margin:-4px 0 10px}
   .fill-links a{color:#8a7f5c;text-decoration:none;border-bottom:1px dotted #c9c3b0;cursor:pointer;margin-left:6px}
 
@@ -147,20 +134,6 @@
       </div>
     </div>
     <datalist id="stock_list"></datalist>
-  </div>
-
-  <div class="card">
-    <p class="section-title">過去一年比值統計（除權息調整後）</p>
-    <div class="stats-grid">
-      <div class="metric"><p class="mlabel">目前比值 (A/B)</p><p class="mval" id="st_current">—</p></div>
-      <div class="metric"><p class="mlabel">一年平均值</p><p class="mval" id="st_mean">—</p></div>
-      <div class="metric"><p class="mlabel">一年中位數</p><p class="mval" id="st_median">—</p></div>
-      <div class="metric"><p class="mlabel">Z 值<span class="status-badge" id="st_badge" style="display:none"></span></p><p class="mval" id="st_z">—</p><p class="msub">（目前 − 平均）÷ 標準差</p></div>
-      <div class="metric"><p class="mlabel">百分位</p><p class="mval" id="st_pct">—</p><p class="msub">一年中比值 ≤ 目前的天數比例</p></div>
-      <div class="metric"><p class="mlabel">標準差</p><p class="mval" id="st_std">—</p><p class="msub" id="st_range"></p></div>
-    </div>
-    <p class="stats-note" id="st_note">載入中…</p>
-    <div class="chart" id="st_chart"></div>
   </div>
 
   <div class="card">
@@ -477,14 +450,23 @@ updateLabels();
 calc();
 </script>
 <script src="pairstats.js"></script>
+<script src="statscard.js"></script>
 <script>
-// ── 代碼查詢、收盤價、一年統計 ──
+// ── 代碼查詢、收盤價、1～3 年統計 ──
 let stockMap = null;     // code → {name, market}
 let nameIndex = null;    // name → code
 let lastStats = null;
 let loadSeq = 0;
 const $ = id => document.getElementById(id);
 const fmtDate = d => d ? d.slice(5).replace('-', '/') : '';
+const card = StatsCard.mount(document.querySelector('.pair-grid').closest('.card'), {
+  subject: '比值', label: '比值', digits: 3,
+  onStats: (s, period) => {      // 目標比值旁的「帶入」連結跟著期間變
+    lastStats = s;
+    $('fill_links').style.display = s ? '' : 'none';
+    if(s){ $('fill_mean').textContent = period + '平均'; $('fill_median').textContent = period + '中位數'; }
+  },
+});
 const MARKET = { TWSE:'上市', TPEx:'上櫃' };
 
 function resolve(text){
@@ -539,42 +521,13 @@ $('swap_btn').addEventListener('click', () => {
   loadPair();
 });
 
-function showStats(s){
-  lastStats = s;
-  const set = (id, v) => { $(id).textContent = v; };
-  const badge = $('st_badge');
-  if(!s){
-    ['st_current','st_mean','st_median','st_z','st_pct','st_std'].forEach(id => set(id, '—'));
-    set('st_range', ''); badge.style.display = 'none';
-    $('fill_links').style.display = 'none';
-    $('st_chart').innerHTML = '';
-    return;
-  }
-  set('st_current', s.current.toFixed(3));
-  set('st_mean', s.mean.toFixed(3));
-  set('st_median', s.median.toFixed(3));
-  set('st_z', (s.z >= 0 ? '+' : '') + s.z.toFixed(2));
-  set('st_pct', s.pct.toFixed(0) + '%');
-  set('st_std', s.std.toFixed(3));
-  set('st_range', `區間 ${s.min.toFixed(3)} – ${s.max.toFixed(3)}`);
-  const st = PairStats.zStatus(s.z);
-  badge.textContent = st.text; badge.className = 'status-badge ' + st.cls; badge.style.display = '';
-  const note = $('st_note');
-  note.className = 'stats-note' + (s.full ? '' : ' warn');
-  note.textContent = (s.full ? '' : `資料累積中（目前 ${s.days} 天，一年約 245 個交易日）。`)
-    + `樣本 ${s.days} 個交易日：${s.from.replace(/-/g, '/')} – ${s.to.replace(/-/g, '/')}。價格已依除權息、減資、面額變更調整。`;
-  $('fill_links').style.display = '';
-  PairStats.drawChart($('st_chart'), s);
-}
-
 async function loadPair(){
   const a = legs.a.code, b = legs.b.code;
-  if(!a || !b){ showStats(null); $('st_note').textContent = '請輸入兩檔代碼'; return; }
-  if(a === b){ showStats(null); $('st_note').textContent = 'A、B 是同一檔'; return; }
+  if(!a || !b){ card.message('請輸入兩檔代碼'); return; }
+  if(a === b){ card.message('A、B 是同一檔'); return; }
   PairStats.savePair(a, b);
   const seq = ++loadSeq;
-  $('st_note').className = 'stats-note';
-  $('st_note').textContent = '載入中…';
+  card.message('載入中…');
   try{
     const r = await PairStats.loadPair(a, b);
     if(seq !== loadSeq) return;   // 使用者已經換了別的代碼
@@ -586,20 +539,16 @@ async function loadPair(){
       }
     });
     calc();
-    showStats(r.stats);
-    if(!r.stats) $('st_note').textContent = '還沒有這組配對的歷史資料';
+    if(r.points.length) card.show(r.points, null, 'A/B 比值，價格已依除權息、減資、面額變更調整。');
+    else card.message('還沒有這組配對的歷史資料');
   }catch(e){
     if(seq !== loadSeq) return;
-    showStats(null);
-    $('st_note').textContent = '無法取得歷史資料（後端尚未設定或離線），價格可手動輸入';
+    card.message('無法取得歷史資料（後端尚未設定或離線），價格可手動輸入');
   }
 }
 
 $('fill_mean').onclick   = () => { if(lastStats){ $('target_ratio').value = lastStats.mean.toFixed(3); calc(); } };
 $('fill_median').onclick = () => { if(lastStats){ $('target_ratio').value = lastStats.median.toFixed(3); calc(); } };
-
-let resizeTimer;
-window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => lastStats && PairStats.drawChart($('st_chart'), lastStats), 150); });
 
 (async function init(){
   const p = PairStats.savedPair();
@@ -620,7 +569,7 @@ window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer
     updateLabels();
     loadPair();
   }catch(e){
-    $('st_note').textContent = '無法載入股票清單（後端尚未設定或離線），價格可手動輸入';
+    card.message('無法載入股票清單（後端尚未設定或離線），價格可手動輸入');
   }
 })();
 </script>

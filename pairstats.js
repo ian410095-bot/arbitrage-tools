@@ -1,16 +1,18 @@
-// pairstats.js — 股票配對共用：代碼清單、歷史收盤、除權息調整、一年統計、走勢圖
+// pairstats.js — 股票配對共用：代碼清單、歷史收盤、除權息調整、1～3 年統計、走勢圖
 //
 // PairStats.loadStocks()            → Map(code → {name, market})
-// PairStats.loadPair(a, b)          → { a:{code,name,market,close,date}, b:{...}, stats } 或丟出錯誤
+// PairStats.loadPair(a, b)          → { a:{code,name,market,close,date}, b:{...}, points:[{date, ratio}] } 或丟出錯誤
 // PairStats.zStatus(z)              → { cls:'normal'|'deviated'|'extreme', text }
 // PairStats.drawChart(el, stats, {label, digits}) → 在 el 裡畫走勢（平均線、±1σ / ±2σ 區帶、滑鼠十字線）
-// PairStats.loadDaily(keys) / combine(daily, keys, fn) / seriesStats(points, live)
-//                                   → 商品日線（金銀比、裂解價差）的一年統計
+// PairStats.loadDaily(keys) / combine(daily, keys, fn) / seriesStats(points, live, years)
+//                                   → 每日序列的 1～3 年統計
+// PairStats.savedYears()            → 使用者選的統計期間（1、2、3 年，各頁共用）
 // PairStats.savedPair() / savePair(a, b) → 首頁與配對頁共用目前選的配對
 (function(){
   const WINDOW_DAYS = 365;
   const FULL_YEAR_DAYS = 200;   // 少於這個樣本數就標示「資料累積中」
-  const JUMP = 1.5;             // 沒有事件紀錄卻單日跳動超過 ±50%（遠超漲跌幅 10%）→ 視為面額變更等公司行動
+  const JUMP = 1.5;             // 沒有事件紀錄卻單日跳動超過 ±50%（遠超漲跌幅 10%）且之前停牌過 → 視為分割、面額變更等公司行動
+  const HALT_DAYS = 5;          // 與前一個成交日相隔幾個日曆天以上算停牌（一般週末為 3）
 
   let stocksPromise = null;
   function loadStocks(){
@@ -42,16 +44,18 @@
       for(const [d, factor] of events) if(d > prevDate && d <= date){ f *= factor; found = true; }
       if(!found){
         const jump = pts[i][1] / pts[i-1][1];
-        if(jump > JUMP || jump < 1 / JUMP) f = jump;
+        const gap = (new Date(date) - new Date(prevDate)) / 864e5;   // 分割換發前會停牌約一週；沒停牌的大漲跌是真實行情
+        if(gap >= HALT_DAYS && (jump > JUMP || jump < 1 / JUMP)) f = jump;
       }
       F *= f;
     }
     return out;
   }
 
-  function compute(adjA, adjB){
+  // 兩檔調整後收盤 → 共同交易日的比值 [{date, ratio}]
+  function ratios(adjA, adjB){
     const mapB = new Map(adjB.map(p => [p.date, p]));
-    return seriesStats(adjA.filter(p => mapB.has(p.date)).map(p => ({ date:p.date, ratio: p.adj / mapB.get(p.date).adj })));
+    return adjA.filter(p => mapB.has(p.date)).map(p => ({ date:p.date, ratio: p.adj / mapB.get(p.date).adj }));
   }
 
   // 通用：[{date, ratio}]（依日期排序）→ 近 years 年統計（預設 1 年）。live 有值時取代最後一天（用即時報價當「目前」）
@@ -92,7 +96,7 @@
       return { code, name:s.name, market:s.market, close: last ? last.raw : null, date: last ? last.date : null, adj };
     };
     const A = leg(a), B = leg(b);
-    return { a:A, b:B, stats: A && B && A.adj.length && B.adj.length ? compute(A.adj, B.adj) : null };
+    return { a:A, b:B, points: A && B ? ratios(A.adj, B.adj) : [] };
   }
 
   // 商品每日收盤：loadDaily(['XAU','XAG']) → { XAU: Map(date → close), ... }
@@ -124,6 +128,12 @@
     if(az >= 2) return { cls:'extreme', text:'極端' };
     if(az >= 1) return { cls:'deviated', text:'偏離' };
     return { cls:'normal', text:'正常' };
+  }
+
+  function savedYears(){
+    let y = 1;
+    try{ y = +localStorage.getItem('statsYears'); }catch(e){}
+    return [1, 2, 3].includes(y) ? y : 1;
   }
 
   function savedPair(){
@@ -227,5 +237,5 @@
     hit.addEventListener('touchend', leave);
   }
 
-  window.PairStats = { loadStocks, loadPair, loadDaily, combine, seriesStats, zStatus, drawChart, savedPair, savePair, _adjusted:adjusted, _compute:compute };
+  window.PairStats = { loadStocks, loadPair, loadDaily, combine, seriesStats, zStatus, drawChart, savedYears, savedPair, savePair, _adjusted:adjusted };
 })();

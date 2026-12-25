@@ -154,7 +154,7 @@
       </div>
 
       <div class="input-row sp-stats">
-        <div class="input-group"><label>一年平均</label><div class="sp-val" id="sp_mean">—</div></div>
+        <div class="input-group"><label id="sp_mean_label">一年平均</label><div class="sp-val" id="sp_mean">—</div></div>
         <div class="input-group"><label>Z 值</label><div class="sp-val" id="sp_z">—</div></div>
         <div class="input-group"><label>百分位</label><div class="sp-val" id="sp_pct">—</div></div>
       </div>
@@ -246,7 +246,7 @@ function setZ(badge, line, points, cur, dg){
     return;
   }
   // 期間跟計算器頁選的 1／2／3 年一致
-  const yrs = [1, 2, 3].includes(+localStorage.getItem('statsYears')) ? +localStorage.getItem('statsYears') : 1;
+  const yrs = PairStats.savedYears();
   const s = PairStats.seriesStats(points, cur, yrs);
   const st = PairStats.zStatus(s.z);
   badge.textContent = st.text;
@@ -288,7 +288,7 @@ csCrude.addEventListener('input', updateCrack);
 csGas.addEventListener('input', updateCrack);
 csDistill.addEventListener('input', updateCrack);
 
-// Stock pair — 讀配對頁最後選的組合，顯示一年統計；燈號依 Z 值（|Z|<1 正常、<2 偏離、≥2 極端）
+// Stock pair — 讀配對頁最後選的組合，顯示所選期間（1／2／3 年）的統計；燈號依 Z 值（|Z|<1 正常、<2 偏離、≥2 極端）
 async function updateStockPair(){
   const spStatusEl = document.getElementById('sp_status');
   const p = PairStats.savedPair();
@@ -296,11 +296,13 @@ async function updateStockPair(){
     const r = await PairStats.loadPair(p.a, p.b);
     const nm = L => L ? L.name : '?';
     document.getElementById('sp_label').textContent = `${nm(r.a)} / ${nm(r.b)}（${p.a} / ${p.b}）`;
-    const s = r.stats;
+    const yrs = PairStats.savedYears();
+    const s = PairStats.seriesStats(r.points, null, yrs);
     if(!s) throw new Error('no data');
     const ratioEl = document.getElementById('sp_ratio');
     ratioEl.textContent = s.current.toFixed(3);
     ratioEl.classList.remove('na');
+    document.getElementById('sp_mean_label').textContent = '一兩三'[yrs - 1] + '年平均';
     document.getElementById('sp_mean').textContent = s.mean.toFixed(3);
     document.getElementById('sp_z').textContent = (s.z >= 0 ? '+' : '') + s.z.toFixed(2);
     document.getElementById('sp_pct').textContent = s.pct.toFixed(0) + '%';

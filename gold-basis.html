@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>黃金期現價差試算</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Helvetica Neue',Arial,'PingFang TC','Microsoft JhengHei',sans-serif;background:#f5f4f0;color:#1a1a1a;min-height:100vh;padding:2rem 1rem}
+  h1{font-size:20px;font-weight:600;margin-bottom:4px;color:#1a1a1a}
+  .subtitle{font-size:13px;color:#888;margin-bottom:24px}
+  .container{max-width:680px;margin:0 auto}
+  .card{background:#fff;border:1px solid #e8e6e0;border-radius:12px;padding:1rem 1.25rem;margin-bottom:12px}
+  .section-title{font-size:11px;font-weight:600;color:#999;text-transform:uppercase;letter-spacing:.08em;margin:0 0 12px}
+  .row{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .row label{font-size:14px;color:#555;min-width:110px;flex-shrink:0}
+  .row input[type=number]{width:130px;padding:7px 10px;font-size:14px;border:1px solid #ddd;border-radius:7px;outline:none;background:#fafafa;transition:border .15s}
+  .row input[type=number]:focus{border-color:#b0a890;background:#fff}
+  .row span.unit{font-size:13px;color:#aaa}
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+  .ratio-badge{display:inline-flex;align-items:center;gap:8px;background:#f5f4f0;border:1px solid #e0ddd4;border-radius:8px;padding:7px 16px;font-size:14px;color:#666;margin-bottom:16px}
+  .ratio-badge .val{font-size:22px;font-weight:600;color:#1a1a1a}
+  .result-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
+  .metric{background:#f8f7f3;border-radius:8px;padding:12px 14px}
+  .metric .mlabel{font-size:11px;color:#999;margin:0 0 4px}
+  .metric .mval{font-size:18px;font-weight:600;color:#1a1a1a;margin:0}
+  .metric.pos .mval{color:#2d7d46}
+  .metric.neg .mval{color:#c0392b}
+  .metric.neu .mval{color:#888}
+  .scenario-header{font-size:13px;font-weight:500;color:#777;margin:14px 0 8px;padding-left:2px}
+  table.detail{width:100%;font-size:13px;border-collapse:collapse}
+  table.detail th{color:#aaa;font-weight:400;text-align:right;padding:5px 6px;border-bottom:1px solid #f0ede6}
+  table.detail th:first-child{text-align:left}
+  table.detail td{text-align:right;padding:5px 6px;color:#1a1a1a}
+  table.detail td:first-child{text-align:left;color:#666}
+  table.detail tr{border-bottom:1px solid #f5f3ee}
+  table.detail tr:last-child{border-bottom:none}
+  .highlight-row td{font-weight:600;color:#1a1a1a !important;background:#f8f7f3}
+  .divider{height:1px;background:#f0ede6;margin:14px 0}
+  .toggle-group{display:flex;border:1px solid #ddd;border-radius:8px;overflow:hidden;width:fit-content}
+  .toggle-btn{padding:8px 22px;font-size:14px;cursor:pointer;background:transparent;border:none;color:#888;font-family:inherit;transition:background .15s,color .15s}
+  .toggle-btn.active.widen{background:#ddeaf8;color:#1a5fa8;font-weight:500}
+  .toggle-btn.active.narrow{background:#ddf0e2;color:#1e6e3a;font-weight:500}
+  .toggle-btn:not(.active):hover{background:#f5f4f0}
+  .toggle-divider{width:1px;background:#ddd;flex-shrink:0}
+  .direction-hint{font-size:12px;color:#aaa;margin-top:8px}
+  .long{color:#2d7d46;font-weight:600}
+  .short{color:#c0392b;font-weight:600}
+  .footer{text-align:center;font-size:12px;color:#ccc;margin-top:24px}
+
+  @media (max-width:600px){
+    body{padding:1.25rem .75rem}
+    h1{font-size:18px}
+    .subtitle{font-size:12px;margin-bottom:18px}
+    .card{padding:.85rem 1rem;margin-bottom:10px}
+    /* Stack two columns into one on mobile */
+    .two-col{grid-template-columns:1fr;gap:0}
+    /* Make input rows use full width */
+    .row{gap:6px;flex-wrap:nowrap}
+    .row label{min-width:0;flex:0 0 auto;font-size:13px;width:auto}
+    .row input[type=number]{flex:1;width:auto;min-width:0;font-size:15px}
+    .row span.unit{white-space:nowrap;font-size:12px;flex-shrink:0}
+    .toggle-btn{padding:8px 16px;font-size:13px}
+    .ratio-badge{padding:6px 12px;font-size:13px}
+    .ratio-badge .val{font-size:19px}
+    .metric{padding:10px 12px}
+    .metric .mval{font-size:16px}
+    table.detail{font-size:12px}
+    table.detail th,table.detail td{padding:5px 4px}
+    .scenario-header{font-size:12px}
+  }
+
+  .home-link{position:absolute;top:0;right:0;font-size:13px;color:#888;text-decoration:none;padding:6px 12px;border:1px solid #e0ddd4;border-radius:7px;background:#fff;transition:all .15s;font-family:inherit}
+  .home-link:hover{color:#1a1a1a;border-color:#b0a890;background:#fafafa}
+  .header-wrap{position:relative;padding-right:80px}
+  @media (max-width:600px){
+    .home-link{font-size:12px;padding:5px 10px}
+    .header-wrap{padding-right:70px}
+  }
+
+  .hint{font-size:12px;color:#999;line-height:1.6;margin-top:4px}
+  @media (min-width:601px){ .row label{min-width:120px} }
+  @media (max-width:600px){ .row label{flex:0 0 112px} .row .unit{min-width:48px} .two-col>div{min-width:0} }
+  .container{max-width:960px}
+  .charts{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+  .charts h2{font-size:13px;font-weight:600;color:#555;margin-bottom:4px}
+  .legend{font-size:12px;color:#777;min-height:36px;line-height:1.5}
+  .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+  .chart{position:relative;margin-top:6px}
+  .chart-tip{position:absolute;display:none;pointer-events:none;background:#fff;border:1px solid #e0ddd4;border-radius:7px;padding:6px 9px;font-size:12px;color:#555;line-height:1.5;box-shadow:0 2px 8px rgba(0,0,0,.06);white-space:nowrap}
+  .chart-tip b{color:#1a1a1a;font-weight:600}
+  .four{grid-template-columns:repeat(4,1fr)}
+  .metric .msub{font-size:11px;color:#999;margin-top:3px}
+  .status-badge{font-size:10px;padding:2px 7px;border-radius:6px;font-weight:600;margin-left:6px;vertical-align:2px}
+  .status-badge.normal{background:#eef3e6;color:#4a6b28}
+  .status-badge.deviated{background:#faf1dc;color:#8a6118}
+  .status-badge.extreme{background:#f7dfd9;color:#8a2818}
+  @media (max-width:760px){ .charts{grid-template-columns:1fr} .four{grid-template-columns:1fr 1fr} }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header-wrap">
+    <a href="." class="home-link">← 首頁</a>
+    <h1>黃金期現價差試算</h1>
+    <p class="subtitle">Gold Futures − Spot Basis（GOLDft − XAUUSD）</p>
+  </div>
+
+  <div class="card">
+    <p class="section-title">目前市場狀態</p>
+    <div class="result-grid four">
+      <div class="metric"><p class="mlabel">期現價差</p><p class="mval" id="basis">—</p><p class="msub">期貨 − 現貨，USD/oz</p></div>
+      <div class="metric"><p class="mlabel">距離換月</p><p class="mval" id="days">—</p><p class="msub" id="next"></p></div>
+      <div class="metric"><p class="mlabel">年化價差率<span class="status-badge" id="badge" style="display:none"></span></p><p class="mval" id="ann">—</p><p class="msub">價差 ÷ 現貨，換算成一年</p></div>
+      <div class="metric"><p class="mlabel">一年平均年化</p><p class="mval" id="ann_mean">—</p><p class="msub" id="ann_z"></p></div>
+    </div>
+    <p class="hint" id="note">載入中…</p>
+  </div>
+
+  <div class="card">
+    <div class="charts">
+      <div>
+        <h2>最近 4 個月</h2>
+        <p class="legend" id="lg_recent"></p>
+        <div class="chart" id="ch_recent"></div>
+      </div>
+      <div>
+        <h2>與去年同期比較</h2>
+        <p class="legend" id="lg_season"></p>
+        <div class="chart" id="ch_season"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="section-title">交易方向</p>
+    <div class="toggle-group">
+      <button class="toggle-btn active widen" id="btn_narrow" onclick="setDir('narrow')">預期價差縮小</button>
+      <div class="toggle-divider"></div>
+      <button class="toggle-btn" id="btn_widen" onclick="setDir('widen')">預期價差擴大</button>
+    </div>
+    <p class="direction-hint" id="dir_hint"></p>
+  </div>
+
+  <div class="card">
+    <p class="section-title">可調參數</p>
+    <div class="two-col">
+      <div>
+        <div class="row">
+          <label for="fut">期貨價格</label>
+          <input type="number" id="fut" value="3651.39" step="0.01" min="0.01">
+          <span class="unit">USD/oz</span>
+        </div>
+        <div class="row">
+          <label for="lots">手數（兩邊相同）</label>
+          <input type="number" id="lots" value="0.01" step="0.01" min="0.01">
+          <span class="unit">手</span>
+        </div>
+        <div class="row">
+          <label for="target">目標價差</label>
+          <input type="number" id="target" value="0" step="0.5">
+          <span class="unit">USD/oz</span>
+        </div>
+      </div>
+      <div>
+        <div class="row">
+          <label for="spot">現貨價格</label>
+          <input type="number" id="spot" value="3636.83" step="0.01" min="0.01">
+          <span class="unit">USD/oz</span>
+        </div>
+        <div class="row">
+          <label for="spec">合約規格</label>
+          <input type="number" id="spec" value="100" step="1" min="1">
+          <span class="unit">oz/手</span>
+        </div>
+        <div class="row">
+          <label for="hold">預計持有天數</label>
+          <input type="number" id="hold" value="30" step="1" min="0">
+          <span class="unit">天</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="section-title">交易成本（MT5）</p>
+    <div class="two-col">
+      <div>
+        <div class="row">
+          <label for="s_long">現貨多單利息</label>
+          <input type="number" id="s_long" value="-73.56" step="0.01">
+          <span class="unit">點/天</span>
+        </div>
+        <div class="row">
+          <label for="s_short">現貨空單利息</label>
+          <input type="number" id="s_short" value="26.59" step="0.01">
+          <span class="unit">點/天</span>
+        </div>
+      </div>
+      <div>
+        <div class="row">
+          <label for="ba">買賣價差合計</label>
+          <input type="number" id="ba" value="0.66" step="0.01" min="0">
+          <span class="unit">USD/oz</span>
+        </div>
+      </div>
+    </div>
+    <p class="hint">1 點 = 0.01 USD/oz，負數是付出；GOLDft 沒有隔夜利息。買賣價差是兩邊各進出一次的成本。預設值是 2026/12/25 從你的 MT5 讀到的，券商會調整，下單前請對一下。</p>
+  </div>
+
+  <div class="card">
+    <p class="section-title">預期損益試算</p>
+    <table class="detail">
+      <thead><tr><th></th><th>每盎司 (USD)</th><th>損益 (USD)</th></tr></thead>
+      <tbody>
+        <tr><td id="l_spread">價差到目標</td><td id="u_spread">—</td><td id="p_spread">—</td></tr>
+        <tr><td id="l_swap">隔夜利息</td><td id="u_swap">—</td><td id="p_swap">—</td></tr>
+        <tr><td>買賣價差</td><td id="u_ba">—</td><td id="p_ba">—</td></tr>
+        <tr class="highlight-row"><td>合計</td><td id="u_total">—</td><td id="p_total">—</td></tr>
+      </tbody>
+    </table>
+    <p class="hint" id="even"></p>
+  </div>
+
+  <p class="footer">黃金期現價差試算 · 僅供參考，不構成投資建議</p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const num = id => parseFloat($(id).value);
+const fmt = (n, d = 2) => n.toLocaleString('en-US', { minimumFractionDigits:d, maximumFractionDigits:d });
+const sgn = (n, d = 2) => (n > 0 ? '+' : '') + fmt(n, d);
+const cls = n => n > 0 ? 'pos' : n < 0 ? 'neg' : 'neu';
+let direction = 'narrow';
+function setDir(d){
+  direction = d;
+  $('btn_narrow').className = 'toggle-btn' + (d === 'narrow' ? ' active widen' : '');
+  $('btn_widen').className = 'toggle-btn' + (d === 'widen' ? ' active narrow' : '');
+  calc();
+}
+
+const POINT = 0.01;
+function calc(){
+  const f = num('fut'), s = num('spot'), lots = num('lots'), spec = num('spec'), target = num('target'), hold = num('hold') || 0;
+  const narrow = direction === 'narrow';
+  $('dir_hint').innerHTML = narrow
+    ? '預期價差縮小：<span class="short">空期貨</span>　<span class="long">多現貨</span>（正向套利）'
+    : '預期價差擴大：<span class="long">多期貨</span>　<span class="short">空現貨</span>';
+  if(!(f > 0) || !(s > 0) || !(lots > 0) || !(spec > 0) || isNaN(target)) return;
+  const basis = f - s, qty = lots * spec, ba = num('ba') || 0;
+  const uSpread = narrow ? basis - target : target - basis;
+  const uSwap = (num(narrow ? 's_long' : 's_short') || 0) * POINT * hold;
+  $('l_spread').textContent = `價差 ${fmt(basis)} → ${fmt(target)}`;
+  $('l_swap').textContent = `現貨隔夜利息（${hold} 天）`;
+  [['spread', uSpread], ['swap', uSwap], ['ba', -ba], ['total', uSpread + uSwap - ba]].forEach(([k, v]) => {
+    $('u_' + k).textContent = sgn(v); $('p_' + k).textContent = sgn(v * qty);
+  });
+  const need = narrow ? target - uSwap + ba : target + uSwap - ba;   // 進場價差要多少才打平
+  $('even').textContent = `在這個目標與持有天數下，進場價差要${narrow ? '高於' : '低於'} ${fmt(need)} 才會賺錢，目前是 ${fmt(basis)}。`;
+}
+['fut','spot','lots','spec','target','hold','s_long','s_short','ba'].forEach(id => $(id).addEventListener('input', calc));
+let holdTouched = false;
+$('hold').addEventListener('input', () => { holdTouched = true; });
+calc();
+</script>
+<script src="live.js"></script>
+<script src="pairstats.js"></script>
+<script src="basis.js"></script>
+<script>
+let daily = null, drawn = '';
+const sl = d => d.replace(/-/g, '/');
+function refresh(force){
+  const f = num('fut'), s = num('spot');
+  if(f > 0 && s > 0) $('basis').textContent = fmt(f - s);
+  if(!daily) return;
+  const A = Basis.analyze(daily, { fut:f, spot:s });
+  if(!A){ $('note').textContent = '還沒有黃金期貨的歷史資料（重開電腦上的報價推送程式後會自動補齊）'; return; }
+  $('days').textContent = A.cur.days + ' 天';
+  $('next').textContent = `預估 ${sl(A.next)} 前後`;
+  $('ann').textContent = A.cur.ann != null ? A.cur.ann.toFixed(2) + '%' : '—';
+  const b = $('badge');
+  if(A.rate){
+    $('ann_mean').textContent = A.rate.mean.toFixed(2) + '%';
+    $('ann_z').textContent = A.rate.z != null ? `目前 Z ${A.rate.z >= 0 ? '+' : ''}${A.rate.z.toFixed(2)}` : '換月前 10 天內不比較';
+  }
+  if(A.rate && A.rate.z != null){
+    const st = PairStats.zStatus(A.rate.z);
+    b.textContent = st.text; b.className = 'status-badge ' + st.cls; b.style.display = '';
+  }else b.style.display = 'none';
+  $('note').textContent = '價差會隨換月日接近而降到 0，換月後再跳升，所以燈號看的是「年化價差率」和過去一年的差距，不是價差本身。換月日為預估，歷史上落在當月 20～28 日。';
+  if(!holdTouched && +$('hold').value !== A.cur.days){ $('hold').value = A.cur.days; calc(); }
+  const sig = A.cur.date + '|' + A.cur.v.toFixed(2);
+  if(!force && sig === drawn) return;
+  drawn = sig;
+  const S = Basis.split(A), key = (c, t) => `<i style="background:${c}"></i>${t}`;
+  $('lg_recent').innerHTML = key(Basis.colors.recent, `${sl(S.recent[0].date)} – ${sl(S.last)}`);
+  $('lg_season').innerHTML = key(Basis.colors.year, `之前一年 ${sl(S.year[0].date)} – ${sl(S.year[S.year.length - 1].date)}`) + '<br>'
+    + key(Basis.colors.recent, '最近 4 個月，疊在去年同月份的位置');
+  Basis.drawRecent($('ch_recent'), A);
+  Basis.drawSeason($('ch_season'), A);
+}
+PairStats.loadDaily(['XAU', 'GOLD_FUT']).then(d => { daily = d; refresh(); })
+  .catch(() => { $('note').textContent = '歷史資料讀取失敗'; });
+['fut', 'spot'].forEach(id => $(id).addEventListener('input', () => refresh()));
+let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => refresh(true), 150); });
+LiveQuotes.init({
+  after: document.querySelector('.subtitle'),
+  fields: [{ id:'fut', key:'GOLD_FUT', digits:2 }, { id:'spot', key:'XAU', digits:2 }],
+  onApply: () => { calc(); refresh(); },
+});
+refresh();
+</script>
+</body>
+</html>

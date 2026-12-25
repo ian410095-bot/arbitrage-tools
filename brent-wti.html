@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Brent－WTI 原油價差試算</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Helvetica Neue',Arial,'PingFang TC','Microsoft JhengHei',sans-serif;background:#f5f4f0;color:#1a1a1a;min-height:100vh;padding:2rem 1rem}
+  h1{font-size:20px;font-weight:600;margin-bottom:4px;color:#1a1a1a}
+  .subtitle{font-size:13px;color:#888;margin-bottom:24px}
+  .container{max-width:680px;margin:0 auto}
+  .card{background:#fff;border:1px solid #e8e6e0;border-radius:12px;padding:1rem 1.25rem;margin-bottom:12px}
+  .section-title{font-size:11px;font-weight:600;color:#999;text-transform:uppercase;letter-spacing:.08em;margin:0 0 12px}
+  .row{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .row label{font-size:14px;color:#555;min-width:110px;flex-shrink:0}
+  .row input[type=number]{width:130px;padding:7px 10px;font-size:14px;border:1px solid #ddd;border-radius:7px;outline:none;background:#fafafa;transition:border .15s}
+  .row input[type=number]:focus{border-color:#b0a890;background:#fff}
+  .row span.unit{font-size:13px;color:#aaa}
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+  .ratio-badge{display:inline-flex;align-items:center;gap:8px;background:#f5f4f0;border:1px solid #e0ddd4;border-radius:8px;padding:7px 16px;font-size:14px;color:#666;margin-bottom:16px}
+  .ratio-badge .val{font-size:22px;font-weight:600;color:#1a1a1a}
+  .result-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
+  .metric{background:#f8f7f3;border-radius:8px;padding:12px 14px}
+  .metric .mlabel{font-size:11px;color:#999;margin:0 0 4px}
+  .metric .mval{font-size:18px;font-weight:600;color:#1a1a1a;margin:0}
+  .metric.pos .mval{color:#2d7d46}
+  .metric.neg .mval{color:#c0392b}
+  .metric.neu .mval{color:#888}
+  .scenario-header{font-size:13px;font-weight:500;color:#777;margin:14px 0 8px;padding-left:2px}
+  table.detail{width:100%;font-size:13px;border-collapse:collapse}
+  table.detail th{color:#aaa;font-weight:400;text-align:right;padding:5px 6px;border-bottom:1px solid #f0ede6}
+  table.detail th:first-child{text-align:left}
+  table.detail td{text-align:right;padding:5px 6px;color:#1a1a1a}
+  table.detail td:first-child{text-align:left;color:#666}
+  table.detail tr{border-bottom:1px solid #f5f3ee}
+  table.detail tr:last-child{border-bottom:none}
+  .highlight-row td{font-weight:600;color:#1a1a1a !important;background:#f8f7f3}
+  .divider{height:1px;background:#f0ede6;margin:14px 0}
+  .toggle-group{display:flex;border:1px solid #ddd;border-radius:8px;overflow:hidden;width:fit-content}
+  .toggle-btn{padding:8px 22px;font-size:14px;cursor:pointer;background:transparent;border:none;color:#888;font-family:inherit;transition:background .15s,color .15s}
+  .toggle-btn.active.widen{background:#ddeaf8;color:#1a5fa8;font-weight:500}
+  .toggle-btn.active.narrow{background:#ddf0e2;color:#1e6e3a;font-weight:500}
+  .toggle-btn:not(.active):hover{background:#f5f4f0}
+  .toggle-divider{width:1px;background:#ddd;flex-shrink:0}
+  .direction-hint{font-size:12px;color:#aaa;margin-top:8px}
+  .long{color:#2d7d46;font-weight:600}
+  .short{color:#c0392b;font-weight:600}
+  .footer{text-align:center;font-size:12px;color:#ccc;margin-top:24px}
+
+  @media (max-width:600px){
+    body{padding:1.25rem .75rem}
+    h1{font-size:18px}
+    .subtitle{font-size:12px;margin-bottom:18px}
+    .card{padding:.85rem 1rem;margin-bottom:10px}
+    /* Stack two columns into one on mobile */
+    .two-col{grid-template-columns:1fr;gap:0}
+    /* Make input rows use full width */
+    .row{gap:6px;flex-wrap:nowrap}
+    .row label{min-width:0;flex:0 0 auto;font-size:13px;width:auto}
+    .row input[type=number]{flex:1;width:auto;min-width:0;font-size:15px}
+    .row span.unit{white-space:nowrap;font-size:12px;flex-shrink:0}
+    .toggle-btn{padding:8px 16px;font-size:13px}
+    .ratio-badge{padding:6px 12px;font-size:13px}
+    .ratio-badge .val{font-size:19px}
+    .metric{padding:10px 12px}
+    .metric .mval{font-size:16px}
+    table.detail{font-size:12px}
+    table.detail th,table.detail td{padding:5px 4px}
+    .scenario-header{font-size:12px}
+  }
+
+  .home-link{position:absolute;top:0;right:0;font-size:13px;color:#888;text-decoration:none;padding:6px 12px;border:1px solid #e0ddd4;border-radius:7px;background:#fff;transition:all .15s;font-family:inherit}
+  .home-link:hover{color:#1a1a1a;border-color:#b0a890;background:#fafafa}
+  .header-wrap{position:relative;padding-right:80px}
+  @media (max-width:600px){
+    .home-link{font-size:12px;padding:5px 10px}
+    .header-wrap{padding-right:70px}
+  }
+
+  .hint{font-size:12px;color:#999;line-height:1.6;margin-top:4px}
+  @media (min-width:601px){ .row label{min-width:120px} }
+  @media (max-width:600px){ .row label{flex:0 0 112px} .row .unit{min-width:48px} .two-col>div{min-width:0} }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header-wrap">
+    <a href="." class="home-link">← 首頁</a>
+    <h1>Brent－WTI 原油價差試算</h1>
+    <p class="subtitle">Brent / WTI Crude Oil Spread Calculator</p>
+  </div>
+  <div class="card">
+    <p class="section-title">交易方向</p>
+    <div class="toggle-group">
+      <button class="toggle-btn active widen" id="btn_narrow" onclick="setDir('narrow')">預期價差縮小</button>
+      <div class="toggle-divider"></div>
+      <button class="toggle-btn" id="btn_widen" onclick="setDir('widen')">預期價差擴大</button>
+    </div>
+    <p class="direction-hint" id="dir_hint"></p>
+  </div>
+
+  <div class="card">
+    <p class="section-title">可調參數</p>
+    <div class="two-col">
+      <div>
+        <div class="row">
+          <label for="brent">Brent 價格</label>
+          <input type="number" id="brent" value="90.39" step="0.01" min="0.01">
+          <span class="unit">USD/桶</span>
+        </div>
+        <div class="row">
+          <label for="lots">手數（兩邊相同）</label>
+          <input type="number" id="lots" value="0.01" step="0.01" min="0.01">
+          <span class="unit">手</span>
+        </div>
+        <div class="row">
+          <label for="spec">合約規格</label>
+          <input type="number" id="spec" value="1000" step="1" min="1">
+          <span class="unit">桶/手</span>
+        </div>
+      </div>
+      <div>
+        <div class="row">
+          <label for="wti">WTI 價格</label>
+          <input type="number" id="wti" value="80.95" step="0.01" min="0.01">
+          <span class="unit">USD/桶</span>
+        </div>
+        <div class="row">
+          <label for="target">目標價差</label>
+          <input type="number" id="target" value="6.6" step="0.1">
+          <span class="unit">USD/桶</span>
+        </div>
+        <div class="row">
+          <label for="hold">預計持有天數</label>
+          <input type="number" id="hold" value="30" step="1" min="0">
+          <span class="unit">天</span>
+        </div>
+      </div>
+    </div>
+    <p class="hint">規格預設為 CME／ICE 期貨的 1000 桶；你 MT5 的 UKOUSD、USOUSD 是 100 桶/手，用 MT5 下單請改成 100。</p>
+  </div>
+
+  <div class="card">
+    <p class="section-title">隔夜利息（MT5 現貨原油）</p>
+    <div class="two-col">
+      <div>
+        <div class="row">
+          <label for="b_long">Brent 多單</label>
+          <input type="number" id="b_long" value="47.17" step="0.01">
+          <span class="unit">點/天</span>
+        </div>
+        <div class="row">
+          <label for="b_short">Brent 空單</label>
+          <input type="number" id="b_short" value="-171.14" step="0.01">
+          <span class="unit">點/天</span>
+        </div>
+      </div>
+      <div>
+        <div class="row">
+          <label for="w_long">WTI 多單</label>
+          <input type="number" id="w_long" value="22.01" step="0.01">
+          <span class="unit">點/天</span>
+        </div>
+        <div class="row">
+          <label for="w_short">WTI 空單</label>
+          <input type="number" id="w_short" value="-69.82" step="0.01">
+          <span class="unit">點/天</span>
+        </div>
+      </div>
+    </div>
+    <p class="hint">1 點 = 0.001 USD/桶，負數是付出。預設值是 2026/12/25 從你的 MT5 讀到的，券商會調整，下單前請對一下。用期貨做的話填 0。</p>
+  </div>
+
+  <div class="card">
+    <p class="section-title">目前市場狀態</p>
+    <div class="ratio-badge">目前價差：<span class="val" id="spread">—</span> USD/桶</div>
+    <div class="result-grid">
+      <div class="metric"><p class="mlabel">Brent 曝險</p><p class="mval" id="b_exp">—</p></div>
+      <div class="metric"><p class="mlabel">WTI 曝險</p><p class="mval" id="w_exp">—</p></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <p class="section-title">預期損益試算</p>
+    <table class="detail">
+      <thead><tr><th></th><th>每桶 (USD)</th><th>損益 (USD)</th></tr></thead>
+      <tbody>
+        <tr><td id="l_spread">價差到目標</td><td id="u_spread">—</td><td id="p_spread">—</td></tr>
+        <tr><td id="l_swap">隔夜利息</td><td id="u_swap">—</td><td id="p_swap">—</td></tr>
+        <tr class="highlight-row"><td>合計</td><td id="u_total">—</td><td id="p_total">—</td></tr>
+      </tbody>
+    </table>
+    <p class="hint">兩邊桶數相同，所以不管是 Brent 動還是 WTI 動，只要價差到目標，損益都一樣。未含買賣價差與手續費。</p>
+  </div>
+
+  <p class="footer">Brent－WTI 原油價差試算 · 僅供參考，不構成投資建議</p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const num = id => parseFloat($(id).value);
+const fmt = (n, d = 2) => n.toLocaleString('en-US', { minimumFractionDigits:d, maximumFractionDigits:d });
+const sgn = (n, d = 2) => (n > 0 ? '+' : '') + fmt(n, d);
+const cls = n => n > 0 ? 'pos' : n < 0 ? 'neg' : 'neu';
+let direction = 'narrow';
+function setDir(d){
+  direction = d;
+  $('btn_narrow').className = 'toggle-btn' + (d === 'narrow' ? ' active widen' : '');
+  $('btn_widen').className = 'toggle-btn' + (d === 'widen' ? ' active narrow' : '');
+  calc();
+}
+
+const POINT = 0.001;
+function calc(){
+  const b = num('brent'), w = num('wti'), lots = num('lots'), spec = num('spec'), target = num('target'), hold = num('hold') || 0;
+  const narrow = direction === 'narrow';
+  $('dir_hint').innerHTML = narrow
+    ? '預期價差縮小：<span class="short">空 Brent</span>　<span class="long">多 WTI</span>'
+    : '預期價差擴大：<span class="long">多 Brent</span>　<span class="short">空 WTI</span>';
+  if(!(b > 0) || !(w > 0) || !(lots > 0) || !(spec > 0) || isNaN(target)) return;
+  const spread = b - w, qty = lots * spec;
+  const uSpread = narrow ? spread - target : target - spread;
+  const uSwap = ((narrow ? num('b_short') + num('w_long') : num('b_long') + num('w_short')) || 0) * POINT * hold;
+  $('spread').textContent = fmt(spread);
+  $('b_exp').textContent = '$' + fmt(b * qty, 0);
+  $('w_exp').textContent = '$' + fmt(w * qty, 0);
+  $('l_spread').textContent = `價差 ${fmt(spread)} → ${fmt(target)}`;
+  $('l_swap').textContent = `隔夜利息（${hold} 天）`;
+  [['spread', uSpread], ['swap', uSwap], ['total', uSpread + uSwap]].forEach(([k, v]) => {
+    $('u_' + k).textContent = sgn(v, 3); $('p_' + k).textContent = sgn(v * qty);
+  });
+}
+['brent','wti','lots','spec','target','hold','b_long','b_short','w_long','w_short'].forEach(id => $(id).addEventListener('input', calc));
+calc();
+</script>
+<script src="live.js"></script>
+<script src="pairstats.js"></script>
+<script src="statscard.js"></script>
+<script>
+// 過去 1～3 年價差統計：歷史用 MT5 UKOUSD / USOUSD 日收盤，「目前」用上面輸入的價格
+const spreadStats = (() => {
+  const card = StatsCard.mount($('spread').closest('.card'), {
+    subject:' Brent－WTI 價差', label:'價差', digits:2,
+    onFill: v => { $('target').value = v; calc(); },
+  });
+  let points = null;
+  function refresh(){
+    if(!points || !points.length) return;
+    const b = num('brent'), w = num('wti');
+    card.show(points, b > 0 && w > 0 ? b - w : null, '單位 USD/桶。歷史為 MT5 UKOUSD − USOUSD 每日收盤，最後一天用目前輸入的價格。');
+  }
+  PairStats.loadDaily(['BRENT', 'WTI']).then(d => {
+    points = PairStats.combine(d, ['BRENT', 'WTI'], (b, w) => b - w);
+    if(points.length) refresh(); else card.message('還沒有歷史資料（電腦上的報價推送程式會自動補齊）');
+  }).catch(() => card.message('歷史資料讀取失敗'));
+  ['brent', 'wti'].forEach(id => $(id).addEventListener('input', refresh));
+  return { refresh };
+})();
+LiveQuotes.init({
+  after: document.querySelector('.subtitle'),
+  fields: [{ id:'brent', key:'BRENT', digits:2 }, { id:'wti', key:'WTI', digits:2 }],
+  onApply: () => { calc(); spreadStats.refresh(); },
+});
+</script>
+</body>
+</html>

@@ -108,33 +108,69 @@
       </div>
     </div>
 
-    <!-- 黃金期現價差（Coming Soon） -->
-    <div class="card disabled">
+    <!-- 黃金期現價差（已啟用） -->
+    <div class="card active" onclick="goTo('gold-basis')">
       <div class="card-header">
         <div>
           <div class="card-title">黃金期現價差</div>
           <div class="card-subtitle">GOLD FUTURES BASIS</div>
         </div>
-        <div class="status-badge soon">COMING SOON</div>
+        <div class="status-badge na" id="gb_status">待輸入</div>
       </div>
-      <div class="coming-soon">
-        <div class="icon">◔</div>
-        <div>開發中</div>
+
+      <div class="metric-main">
+        <div class="label">目前價差 (USD/oz)</div>
+        <div class="value na" id="gb_value">—</div>
+        <div class="zline" id="gb_zline"></div>
+      </div>
+
+      <div class="input-row" onclick="event.stopPropagation()">
+        <div class="input-group">
+          <label>期貨</label>
+          <input type="number" id="gb_fut" step="0.01">
+        </div>
+        <div class="input-group">
+          <label>現貨</label>
+          <input type="number" id="gb_spot" step="0.01">
+        </div>
+      </div>
+
+      <div class="card-footer">
+        <span>進入計算器</span>
+        <span class="arrow">→</span>
       </div>
     </div>
 
-    <!-- Brent/WTI 價差（Coming Soon） -->
-    <div class="card disabled">
+    <!-- Brent/WTI 價差（已啟用） -->
+    <div class="card active" onclick="goTo('brent-wti')">
       <div class="card-header">
         <div>
           <div class="card-title">Brent / WTI 價差</div>
           <div class="card-subtitle">CRUDE OIL SPREAD</div>
         </div>
-        <div class="status-badge soon">COMING SOON</div>
+        <div class="status-badge na" id="bw_status">待輸入</div>
       </div>
-      <div class="coming-soon">
-        <div class="icon">◔</div>
-        <div>開發中</div>
+
+      <div class="metric-main">
+        <div class="label">目前價差 (USD/桶)</div>
+        <div class="value na" id="bw_value">—</div>
+        <div class="zline" id="bw_zline"></div>
+      </div>
+
+      <div class="input-row" onclick="event.stopPropagation()">
+        <div class="input-group">
+          <label>Brent</label>
+          <input type="number" id="bw_brent" step="0.01">
+        </div>
+        <div class="input-group">
+          <label>WTI</label>
+          <input type="number" id="bw_wti" step="0.01">
+        </div>
+      </div>
+
+      <div class="card-footer">
+        <span>進入計算器</span>
+        <span class="arrow">→</span>
       </div>
     </div>
 
@@ -288,6 +324,39 @@ csCrude.addEventListener('input', updateCrack);
 csGas.addEventListener('input', updateCrack);
 csDistill.addEventListener('input', updateCrack);
 
+// 兩數相減的卡片：黃金期現（燈號看年化價差率）、Brent − WTI（燈號看 Z 值）
+let basisDaily = null, bwPoints = null;
+function readDiff(pre, a, b){
+  const x = parseFloat(document.getElementById(a).value), y = parseFloat(document.getElementById(b).value);
+  const ok = x > 0 && y > 0, v = document.getElementById(pre + '_value');
+  v.textContent = ok ? (x - y).toFixed(2) : '—';
+  v.classList.toggle('na', !ok);
+  if(!ok){
+    document.getElementById(pre + '_status').textContent = '待輸入';
+    document.getElementById(pre + '_status').className = 'status-badge na';
+    document.getElementById(pre + '_zline').textContent = '';
+  }
+  return ok ? [x, y] : null;
+}
+function updateBw(){
+  const r = readDiff('bw', 'bw_brent', 'bw_wti');
+  if(r) setZ(document.getElementById('bw_status'), document.getElementById('bw_zline'), bwPoints, r[0] - r[1], 2);
+}
+function updateBasis(){
+  const r = readDiff('gb', 'gb_fut', 'gb_spot');
+  if(!r) return;
+  const badge = document.getElementById('gb_status'), line = document.getElementById('gb_zline');
+  const A = basisDaily && window.Basis ? Basis.analyze(basisDaily, { fut:r[0], spot:r[1] }) : null;
+  badge.className = 'status-badge na';
+  if(!A){ badge.textContent = basisDaily ? '無歷史資料' : '載入中'; line.textContent = ''; return; }
+  if(A.cur.ann == null || !A.rate){ badge.textContent = '即將換月'; line.textContent = `距換月 ${A.cur.days} 天`; return; }
+  const st = PairStats.zStatus(A.rate.z);
+  badge.textContent = st.text; badge.className = 'status-badge ' + st.cls;
+  line.textContent = `年化 ${A.cur.ann.toFixed(2)}% · 一年平均 ${A.rate.mean.toFixed(2)}% · 距換月 ${A.cur.days} 天`;
+}
+['gb_fut', 'gb_spot'].forEach(id => document.getElementById(id).addEventListener('input', updateBasis));
+['bw_brent', 'bw_wti'].forEach(id => document.getElementById(id).addEventListener('input', updateBw));
+
 // Stock pair — 讀配對頁最後選的組合，顯示所選期間（1／2／3 年）的統計；燈號依 Z 值（|Z|<1 正常、<2 偏離、≥2 極端）
 async function updateStockPair(){
   const spStatusEl = document.getElementById('sp_status');
@@ -320,6 +389,10 @@ async function updateStockPair(){
 const LIVE_FIELDS = [
   { id:'gs_xau',   key:'XAU', digits:2, update:updateRatio },
   { id:'gs_xag',   key:'XAG', digits:3, update:updateRatio },
+  { id:'gb_fut',   key:'GOLD_FUT', digits:2, update:updateBasis },
+  { id:'gb_spot',  key:'XAU', digits:2, update:updateBasis },
+  { id:'bw_brent', key:'BRENT', digits:2, update:updateBw },
+  { id:'bw_wti',   key:'WTI', digits:2, update:updateBw },
   { id:'cs_crude', key:'WTI', digits:2, update:updateCrack },
   { id:'cs_gas',     key:'RBOB', digits:4, update:updateCrack },  // CME RBOB（Yahoo，延遲約 10 分鐘）
   { id:'cs_distill', key:'ULSD', digits:4, update:updateCrack },  // CME ULSD（Yahoo，延遲約 10 分鐘）
@@ -388,14 +461,17 @@ fetchQuotes();
 setInterval(fetchQuotes, 30000);
 </script>
 <script src="pairstats.js"></script>
+<script src="basis.js"></script>
 <script>
 updateStockPair();
-// 金銀比、裂解價差的一年日收盤（MT5 / CME 期貨）→ 首頁燈號
-PairStats.loadDaily(['XAU', 'XAG', 'WTI', 'RBOB', 'ULSD']).then(d => {
+// 各商品日收盤（MT5 / CME 期貨）→ 首頁燈號
+PairStats.loadDaily(['XAU', 'XAG', 'WTI', 'RBOB', 'ULSD', 'BRENT', 'GOLD_FUT']).then(d => {
   gsPoints = PairStats.combine(d, ['XAU', 'XAG'], (au, ag) => au / ag);
   csPoints = PairStats.combine(d, ['WTI', 'RBOB', 'ULSD'], (c, g, x) => (2 * g * 42 + x * 42) / 3 - c);
-}).catch(() => { gsPoints = []; csPoints = []; })
-  .then(() => { updateRatio(); updateCrack(); });
+  bwPoints = PairStats.combine(d, ['BRENT', 'WTI'], (b, w) => b - w);
+  basisDaily = d;
+}).catch(() => { gsPoints = []; csPoints = []; bwPoints = []; basisDaily = { XAU:new Map(), GOLD_FUT:new Map() }; })
+  .then(() => { updateRatio(); updateCrack(); updateBw(); updateBasis(); });
 </script>
 </body>
 </html>
